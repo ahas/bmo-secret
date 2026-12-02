@@ -92,7 +92,7 @@ impl Client {
   /// a value it held was replaced (`true`).
   pub async fn put(&self, space: &str, name: &str, ask: &SecretAsk) -> Answer<(bool, SecretKept)> {
     let path = format!("/spaces/{}/secrets/{}", segment(space), segment(name));
-    let (status, kept) = self.answered(Method::PUT, &path, Some(ask)).await?;
+    let (status, kept) = self.answered(Method::PUT, &path, ask).await?;
 
     Ok((status == StatusCode::OK, kept))
   }
@@ -123,44 +123,46 @@ impl Client {
 
   /// A call with no body, answered with a body.
   async fn ask<T: DeserializeOwned>(&self, method: Method, path: &str) -> Answer<T> {
-    Ok(self.answered::<T, SecretAsk>(method, path, None).await?.1)
+    let answer = self.call(method, path).send().await?;
+
+    self.read(answer).await
   }
 
-  /// A call answered with a body and the status it came under.
+  /// A call carrying a body, answered with a body and the status it came under.
   async fn answered<T: DeserializeOwned, B: Serialize>(
     &self,
     method: Method,
     path: &str,
-    body: Option<&B>,
+    body: &B,
   ) -> Answer<(StatusCode, T)> {
-    let mut call = self.call(method, path);
-
-    if let Some(body) = body {
-      call = call.json(body);
-    }
-
-    let answer = call.send().await?;
+    let answer = self.call(method, path).json(body).send().await?;
     let status = answer.status();
 
-    if !status.is_success() {
-      return Err(refused(status, answer.text().await?).await);
-    }
-
-    answer.json::<T>().await.map(|read| (status, read)).map_err(|_| Failure::BadBody {
-      what: "the contract says it does",
-    })
+    Ok((status, self.read(answer).await?))
   }
 
   /// A call answered with nothing.
   async fn empty(&self, method: Method, path: &str) -> Answer<()> {
     let answer = self.call(method, path).send().await?;
+
+    if answer.status().is_success() {
+      return Ok(());
+    }
+
+    Err(refused(answer.status(), answer.text().await?).await)
+  }
+
+  /// An answer read as the body its route states, or as the refusal it came to.
+  async fn read<T: DeserializeOwned>(&self, answer: reqwest::Response) -> Answer<T> {
     let status = answer.status();
 
     if !status.is_success() {
       return Err(refused(status, answer.text().await?).await);
     }
 
-    Ok(())
+    answer.json::<T>().await.map_err(|_| Failure::BadBody {
+      what: "the contract says it does",
+    })
   }
 }
 

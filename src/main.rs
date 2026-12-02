@@ -164,14 +164,13 @@ fn service(
   let missing = |what: &str, argument: &str, key: &str| {
     format!("No {what} is given: name it with --{argument}, or as `{key}` in the settings file.")
   };
+  let root = root_key(root_space, &file);
   let listen = listen.or(file.listen).ok_or_else(|| missing("listen address", "listen", "listen"))?;
   let dir = dir.or(file.dir).ok_or_else(|| missing("store folder", "dir", "dir"))?;
   let token_file = token_file
     .or(file.token_file)
     .ok_or_else(|| missing("token file", "token-file", "token_file"))?;
-  let root_space = root_space.unwrap_or(file.root_space.unwrap_or_else(default_root));
-
-  Ok((listen, expanded(&dir)?, root_space, token_file))
+  Ok((listen, expanded(&dir)?, root, token_file))
 }
 
 /// The client a command reaches the service with, and the space it works in where the command names none.
@@ -180,7 +179,8 @@ fn reach(
   space: Option<String>,
   root_space: Option<String>,
   file: SettingsFile,
-) -> Result<(Client, String), String> {
+) -> Result<Reached, String> {
+  let space_key = space.unwrap_or_else(|| root_key(root_space, &file));
   let address = match (at.address.filter(|address| !address.is_empty()), file.listen) {
     (Some(address), _) => address,
     (None, Some(listen)) => format!("http://{listen}"),
@@ -203,16 +203,27 @@ fn reach(
       );
     }
   };
-  let root = root_space.unwrap_or(file.root_space.unwrap_or_else(default_root));
   let client =
     Client::new(&address, token).map_err(|failure| format!("The address does not serve: {failure}."))?;
 
-  Ok((client, space.unwrap_or(root)))
+  Ok(Reached {
+    space: space_key,
+    client,
+  })
 }
 
-/// The key naming the store's own folder where nothing names another.
-fn default_root() -> String {
-  DEFAULT_ROOT_SPACE.to_owned()
+/// The key a command works in where it names none: the one the command line gives, else the one the settings
+/// give, else the store's own folder as it is named by default.
+fn root_key(given: Option<String>, file: &SettingsFile) -> String {
+  given
+    .or_else(|| file.root_space.clone())
+    .unwrap_or_else(|| DEFAULT_ROOT_SPACE.to_owned())
+}
+
+/// The service as one reading command reaches it, and the space that command works in.
+struct Reached {
+  client: Client,
+  space: String,
 }
 
 /// Opens the folder, binds the port and serves until SIGTERM or SIGINT, then drains within the deadline.
@@ -270,9 +281,9 @@ fn signals() -> Result<impl Stream<Item = ()>, String> {
 
 /// Asks the service's health; ready is the only success.
 async fn health(at: Reach, root_space: Option<String>, file: SettingsFile) -> Result<(), String> {
-  let (client, _) = reach(at, None, root_space, file)?;
+  let reached = reach(at, None, root_space, file)?;
 
-  match client.health().await {
+  match reached.client.health().await {
     Ok(health) => {
       println!("The service is ready, keeping {}.", health.dir);
       Ok(())
@@ -284,8 +295,8 @@ async fn health(at: Reach, root_space: Option<String>, file: SettingsFile) -> Re
 /// Lists a space's secrets: the time each last changed, then its name. Never a value, never a key.
 async fn list(at: At, root_space: Option<String>, file: SettingsFile) -> Result<(), String> {
   let At { reach: at, space } = at;
-  let (client, standing) = reach(at, space, root_space, file)?;
-  let listed = client.list(&standing).await.map_err(|failure| said(&failure))?;
+  let reached = reach(at, space, root_space, file)?;
+  let listed = reached.client.list(&reached.space).await.map_err(|failure| said(&failure))?;
 
   for secret in listed.secrets {
     println!("{}  {}", shown(secret.changed_at), secret.name);
@@ -299,7 +310,7 @@ async fn list(at: At, root_space: Option<String>, file: SettingsFile) -> Result<
 /// its previous value.
 async fn put(at: At, root_space: Option<String>, file: SettingsFile, name: &str) -> Result<(), String> {
   let At { reach: at, space } = at;
-  let (client, standing) = reach(at, space, root_space, file)?;
+  let reached = reach(at, space, root_space, file)?;
   let asked = terminal::line(&format!("value for {name} (hidden, Enter to finish): "))
     .map_err(|error| format!("The value could not be read: {error}."))?;
   let value = ended(asked.trim_end_matches(['\n', '\r']));
@@ -315,12 +326,17 @@ async fn put(at: At, root_space: Option<String>, file: SettingsFile, name: &str)
     fields: false,
   };
 
-  match client.put(&standing, name, &ask).await {
+  match reached.client.put(&reached.space, name, &ask).await {
     Ok((replaced, kept)) => {
       println!(
-        "Wrote {name} in the space {standing} ({} bytes, mode 600, {}).",
+        "Wrote {name} in the space {} ({} bytes, mode 600, {}).",
+        reached.space,
         kept.bytes,
-        if replaced { "the value before kept as `{name}.previous`" } else { "made" }
+        if replaced {
+          format!("the value before kept as `{name}.previous`")
+        } else {
+          "made".to_owned()
+        }
       );
 
       Ok(())
@@ -332,11 +348,14 @@ async fn put(at: At, root_space: Option<String>, file: SettingsFile, name: &str)
 /// Takes one secret away, leaving what stood under it as its previous value.
 async fn remove(at: At, root_space: Option<String>, file: SettingsFile, name: &str) -> Result<(), String> {
   let At { reach: at, space } = at;
-  let (client, standing) = reach(at, space, root_space, file)?;
+  let reached = reach(at, space, root_space, file)?;
 
-  match client.delete(&standing, name).await {
+  match reached.client.delete(&reached.space, name).await {
     Ok(()) => {
-      println!("Took {name} away from the space {standing}; its value stands as `{name}.previous`.");
+      println!(
+        "Took {name} away from the space {}; its value stands as `{name}.previous`.",
+        reached.space
+      );
 
       Ok(())
     }

@@ -144,7 +144,6 @@ is the deployment's own and is never removed.
 | `bad-value` | 400 | A base64 value that does not decode |
 | `not-text` | 400 | A `fields` write over bytes that are not text |
 | `not-found` | 404 | No secret stands under the name |
-| `forbidden` | 403 | A route the service refuses a caller for, said in its sentence |
 | `root-space` | 403 | The store's own folder asked for removal |
 | `secret-exists` | 409 | The name stands and `replace` was not said |
 | `not-a-file` | 409 | The name or its previous value stands as something other than a file |
