@@ -1,0 +1,83 @@
+# How the testbed tests and checks this repository, in the testbed's declaration format.
+testbed = 0
+name = "bmo-secret"
+
+[test]
+languages = ["cargo"]
+
+[check]
+quick = ["layout", "dependencies", "korean", "cargo-profile", "shared-versions", "personal-data"]
+# No code file holds a letter of another script: the README's translations and the documents are the
+# only non-English files, and the check reads code alone.
+korean_ledger = "korean-ledger.json"
+# The store names no unit and calls none: the only thing here that reaches out of the repository is the
+# base's transport crate, whose road a call to a service standing on this machine travels by socket. It
+# serves no screen.
+base_libraries = ["bmo-app-transport"]
+
+[check.shared_versions]
+repository = "bmo-chat"
+
+[build]
+binaries = ["bmo-secret"]
+
+# The service runs from its own deploy tree and keeps its settings in its own data root
+# (docs/api.md, "The deployed service"). Its store is the deployment's own folder of files, in no data root
+# of its own: nothing here packs it, moves it or removes it, and the deployment's own backup is what holds
+# it.
+[deploy]
+root = "~/.local/share/bmo-secret"
+data_root = "~/.local/share/bmo-secret/data"
+units = ["deploy/systemd/*.service"]
+# Answers 0 once the service answers ready at the address the release's settings name, asked with the
+# token file they name.
+health = "~/.local/share/bmo-secret/deploy/bin/bmo-secret health"
+
+# The service's bearer token, made once where none stands and kept across deployments, so the callers given
+# it keep reaching every route (docs/api.md, "The deployed service"). It stands in the data root's `env/`
+# beside every other unit's token, and is never printed.
+[[deploy.step]]
+id = "make-token"
+phase = "before-flip"
+command = '''
+set -eu
+token="$HOME/.local/share/bmo/data/env/secret.token"
+mkdir -p "$(dirname "$token")"
+if [ ! -s "$token" ]; then
+  (umask 077 && od -An -tx1 -N32 /dev/urandom | tr -d ' \n' > "$token")
+fi
+'''
+
+# The settings the release reads, the data root's settings.toml linked as the release's own (docs/api.md,
+# "The deployed service"). An install writes the file with the port it chose before the first deployment; a
+# deployment that finds none writes one naming the store's preferred port, the data root's `env/` as its
+# folder and the token file beside every other unit's, and never changes a file that stands.
+[[deploy.step]]
+id = "settings"
+phase = "before-flip"
+command = '''
+set -eu
+data="$HOME/.local/share/bmo-secret/data"
+env="$HOME/.local/share/bmo/data/env"
+mkdir -p "$data"
+if [ ! -e "$data/settings.toml" ]; then
+  printf 'listen = "127.0.0.1:3242"\ndir = "%s"\ntoken_file = "%s/secret.token"\n' "$env" "$env" > "$data/settings.toml.new"
+  mv "$data/settings.toml.new" "$data/settings.toml"
+fi
+ln -sfn "$data/settings.toml" settings.toml
+'''
+
+# The binary, linked into the folder holding `bmo`, so a person's terminal and a harness start the command
+# as `bmo-secret`. The link names this repository's deploy tree, whose own link stands across releases; a
+# link made to the release being deployed would dangle once a later deployment prunes that release.
+[[deploy.step]]
+id = "link-unit-command"
+phase = "before-flip"
+command = '''
+set -eu
+bmo_dir="$(dirname "$(command -v bmo)")"
+ln -sfn "$HOME/.local/share/bmo-secret/deploy/bin/bmo-secret" "$bmo_dir/bmo-secret"
+'''
+
+# the release a person's machine runs, packed as an artifact (bmo-testbed's docs/artifacts.md)
+[artifact]

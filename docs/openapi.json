@@ -1,0 +1,592 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "bmo-secret",
+    "description": "The secret store: the deployment's folder of secret files, one space per opaque owner key. A value is written and never read back over HTTP: a route answers a name, its size, its time and the keys of its lines.",
+    "version": "0.0.0"
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:3242"
+    }
+  ],
+  "security": [
+    {
+      "bearer": []
+    }
+  ],
+  "tags": [
+    {
+      "name": "store",
+      "description": "The health of the service and where its store stands"
+    },
+    {
+      "name": "secrets",
+      "description": "One space's secrets: listed, written, taken away"
+    },
+    {
+      "name": "spaces",
+      "description": "One space as a whole: how many files it holds, and its removal"
+    }
+  ],
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": [
+          "store"
+        ],
+        "summary": "Whether the service stands, and where its store is",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            },
+            "description": "The service stands."
+          },
+          "401": {
+            "description": "The call is refused, with the code a caller matches on.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refused"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/spaces/{spaceKey}/secrets": {
+      "get": {
+        "tags": [
+          "secrets"
+        ],
+        "summary": "Every secret the space holds, in the order of their names",
+        "description": "A space whose folder does not stand holds none. Each secret carries the keys of its lines where the whole file is small enough, is text, and has a line that carries an `=` on every line; what those keys mean is the caller's reading.",
+        "parameters": [
+          {
+            "name": "spaceKey",
+            "in": "path",
+            "required": true,
+            "description": "The space's key, percent-encoded as one segment: the root key for the store's own folder, and every other key the path of its folder under it, so a `/` between two of its segments travels as `%2F`.",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecretList"
+                }
+              }
+            },
+            "description": "The space's secrets."
+          },
+          "400": {
+            "description": "The call is refused, with the code a caller matches on.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refused"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The call is refused, with the code a caller matches on.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refused"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/spaces/{spaceKey}/secrets/{name}": {
+      "put": {
+        "tags": [
+          "secrets"
+        ],
+        "summary": "A value written under a name, whole, and the one before kept",
+        "description": "201 where the name was made and 200 where a value it held was replaced. The answer is the name, its size and its time, and nothing of the value.",
+        "parameters": [
+          {
+            "name": "spaceKey",
+            "in": "path",
+            "required": true,
+            "description": "The space's key, percent-encoded as one segment: the root key for the store's own folder, and every other key the path of its folder under it, so a `/` between two of its segments travels as `%2F`.",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "description": "The secret's name, percent-encoded as one segment: a plain file name of letters, digits, `.`, `_` and `-`, beginning with no dot and not ending in `.previous`.",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SecretAsk"
+              }
+            }
+          },
+          "description": "The value and how to take it."
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecretKept"
+                }
+              }
+            },
+            "description": "The name replaced."
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecretKept"
+                }
+              }
+            },
+            "description": "The name made."
+          },
+          "400": {
+            "description": "The call is refused, with the code a caller matches on.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refused"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The call is refused, with the code a caller matches on.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refused"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The call is refused, with the code a caller matches on.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refused"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "secrets"
+        ],
+        "summary": "The secret moved aside to `<name>.previous`",
+        "parameters": [
+          {
+            "name": "spaceKey",
+            "in": "path",
+            "required": true,
+            "description": "The space's key, percent-encoded as one segment: the root key for the store's own folder, and every other key the path of its folder under it, so a `/` between two of its segments travels as `%2F`.",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "description": "The secret's name, percent-encoded as one segment: a plain file name of letters, digits, `.`, `_` and `-`, beginning with no dot and not ending in `.previous`.",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The secret stood and was moved aside."
+          },
+          "400": {
+            "description": "The call is refused, with the code a caller matches on.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refused"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The call is refused, with the code a caller matches on.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refused"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The call is refused, with the code a caller matches on.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refused"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The call is refused, with the code a caller matches on.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refused"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/spaces/{spaceKey}": {
+      "get": {
+        "tags": [
+          "spaces"
+        ],
+        "summary": "How many files the space holds",
+        "description": "Every file under the space's folder is counted, a previous value and the deployment's own file among them; none where the folder does not stand.",
+        "parameters": [
+          {
+            "name": "spaceKey",
+            "in": "path",
+            "required": true,
+            "description": "The space's key, percent-encoded as one segment: the root key for the store's own folder, and every other key the path of its folder under it, so a `/` between two of its segments travels as `%2F`.",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpaceKept"
+                }
+              }
+            },
+            "description": "The key and its count."
+          },
+          "400": {
+            "description": "The call is refused, with the code a caller matches on.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refused"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The call is refused, with the code a caller matches on.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refused"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The call is refused, with the code a caller matches on.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refused"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "spaces"
+        ],
+        "summary": "The space removed whole, with how many files it held",
+        "description": "The store's own folder is the deployment's and is refused.",
+        "parameters": [
+          {
+            "name": "spaceKey",
+            "in": "path",
+            "required": true,
+            "description": "The space's key, percent-encoded as one segment: the root key for the store's own folder, and every other key the path of its folder under it, so a `/` between two of its segments travels as `%2F`.",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpaceKept"
+                }
+              }
+            },
+            "description": "The key and what was removed."
+          },
+          "400": {
+            "description": "The call is refused, with the code a caller matches on.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refused"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The call is refused, with the code a caller matches on.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refused"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The call is refused, with the code a caller matches on.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refused"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The call is refused, with the code a caller matches on.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refused"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearer": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    },
+    "schemas": {
+      "Health": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "ready": {
+            "type": "boolean"
+          },
+          "dir": {
+            "type": "string",
+            "description": "The store's folder, as the settings name it: no secret's name and no value."
+          }
+        },
+        "required": [
+          "ready",
+          "dir"
+        ],
+        "description": "`GET /health`: that the service stands, and where its store is."
+      },
+      "SecretList": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "secrets": {
+            "type": "array",
+            "items": {
+              "description": "One secret as the list answers it.",
+              "type": "object",
+              "properties": {
+                "name": {
+                  "description": "The file's name.",
+                  "type": "string"
+                },
+                "bytes": {
+                  "description": "The file's size.",
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "changedAt": {
+                  "description": "When it last changed, in epoch milliseconds.",
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "keys": {
+                  "description": "The keys before each `=` of its lines, in the order of the lines, repeats among them; answered only for\na file of at most sixteen KiB of UTF-8 text whose every line carries an `=`, and absent for any other.\nWhat they mean is the caller's reading (docs/api.md, 「What stays the caller's」).",
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "name",
+                "bytes",
+                "changedAt"
+              ]
+            }
+          }
+        },
+        "required": [
+          "secrets"
+        ],
+        "description": "`GET /spaces/{spaceKey}/secrets`: every secret the space holds, in the order of their names. No page: a\nspace holds what its folder holds."
+      },
+      "SecretKept": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "bytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "changedAt": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "name",
+          "bytes",
+          "changedAt"
+        ],
+        "description": "What a write answers, and what a list's row is beside its keys: a name, its size and its time, and\nnothing else."
+      },
+      "SecretAsk": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "value": {
+            "type": "string"
+          },
+          "replace": {
+            "type": "boolean",
+            "description": "True where a name that stands may be replaced.",
+            "default": false
+          },
+          "encoding": {
+            "oneOf": [
+              {
+                "type": "string",
+                "const": "text",
+                "description": "The text as it came."
+              },
+              {
+                "type": "string",
+                "const": "base64",
+                "description": "Base64 of the standard alphabet, which is how a value that is not text travels."
+              }
+            ],
+            "description": "How the value a write carries is written down.",
+            "default": "text"
+          },
+          "fields": {
+            "type": "boolean",
+            "description": "True to lay the lines of `value` over the lines the name holds instead of writing it whole.",
+            "default": false
+          }
+        },
+        "required": [
+          "value"
+        ],
+        "description": "The body of `PUT /spaces/{spaceKey}/secrets/{name}`. It carries a value, so its `Debug` says how many\nbytes came and nothing of what they were."
+      },
+      "SpaceKept": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "files": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "key",
+          "files"
+        ],
+        "description": "`GET /spaces/{spaceKey}` and `DELETE /spaces/{spaceKey}`: the key as the call handed it, and how many\nfiles the space holds — every file under its folder counted, a previous value and the deployment's own\nfile among them — which is none where the folder does not stand."
+      },
+      "Refused": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "The code a caller matches on."
+          },
+          "error": {
+            "type": "string",
+            "description": "One English sentence saying what was wrong; never a value, a name or a key."
+          }
+        },
+        "required": [
+          "code",
+          "error"
+        ],
+        "description": "The body every refusal answers."
+      }
+    }
+  }
+}
