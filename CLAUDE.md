@@ -4,15 +4,8 @@ These rules hold every change to this repository.
 
 ## The documents come first
 
-- `docs/` is the canonical statement of what the service does; the code is one realisation of it. Before
-  changing code, read the document covering that area: `docs/api.md` for the wire format, the spaces, the
-  routes, the codes, the binary's commands and the deployed service, `docs/store.md` for the folder of files
-  itself — what stands where, the space keys, the names, the modes, the write and what is read of a file —
-  and `docs/PERSONAL-DATA.md` for the personal data no file may hold and the check that reads every file for
-  it.
-- A change that would make a document wrong or incomplete repairs the document first, stating what is true
-  now, and the code is written to match. A change to the boundary repairs `docs/api.md` and moves `docs/openapi.json`
-  in the same commit and moves no version (`docs/api.md`, 「Versioning」).
+- **A document is optional.** Where one is written, it states concise structural facts and goals only, as
+  "feature A works through B"; an existing one that says far more may be cut down to that.
 - A document states what is true now: no change history, no rationale told through an earlier design, no
   pasted source, signature or config fragment, and no file-and-line pins.
 
