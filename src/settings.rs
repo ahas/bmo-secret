@@ -1,6 +1,6 @@
 //! The settings file (docs/api.md, 「The settings file」): the address the service listens on and its
-//! commands reach it at, the folder the store keeps, the key naming that folder as a space, and the file
-//! holding the bearer token — read by the service and by `health`, `ls`, `put` and `rm` alike.
+//! commands reach it at, the folder the store keeps, the key naming that folder as a space, the file holding
+//! the bearer token and the account service — read by the service and by `health`, `ls`, `put` and `rm` alike.
 
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
@@ -25,6 +25,13 @@ pub struct SettingsFile {
   pub root_space: Option<String>,
   /// The file holding the bearer token.
   pub token_file: Option<PathBuf>,
+  /// The account service's address, which the store declares its relations to; the store stands alone where
+  /// none is named.
+  pub account_url: Option<String>,
+  /// The file holding the token the account service is asked with.
+  pub account_token_file: Option<PathBuf>,
+  /// The platform's data root, whose `env/identity` folder holds the store's key.
+  pub platform_data_root: Option<PathBuf>,
 }
 
 impl SettingsFile {

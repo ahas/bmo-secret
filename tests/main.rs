@@ -3,6 +3,7 @@
 
 mod support;
 
+mod admission;
 mod dependencies;
 mod deploy;
 mod hangul;

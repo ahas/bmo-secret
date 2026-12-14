@@ -1,6 +1,6 @@
 //! The dependencies: crates from the registry, and among other repositories only the base's transport crate,
-//! whose road reaches a service standing on this machine by its socket. Nothing by git, nothing else by path,
-//! and no dependency on another unit.
+//! whose road reaches a service standing on this machine by its socket, and its client of the account
+//! service. Nothing by git, nothing else by path, and no dependency on another unit.
 
 use std::path::Path;
 
@@ -9,9 +9,11 @@ use crate::support;
 use support::{ROOT, manifest};
 use toml::Value;
 
-/// The one crate taken from another repository, and where its manifest stands.
-const TRANSPORT: (&str, &str, &str) =
-  ("bmo-app-transport", "../../base/app-sdk/crates/transport", "bmo-app-transport");
+/// The crates taken from another repository, each with where its manifest stands.
+const BASE: [(&str, &str); 2] = [
+  ("bmo-app-transport", "../../base/app-sdk/crates/transport"),
+  ("bmo-chain", "../../base/chat/chain"),
+];
 
 /// Every dependency table the manifest holds, by name.
 fn tables(manifest: &toml::Table) -> Vec<(&str, &toml::Table)> {
@@ -22,7 +24,7 @@ fn tables(manifest: &toml::Table) -> Vec<(&str, &toml::Table)> {
 }
 
 #[test]
-fn the_only_thing_reaching_out_of_the_repository_is_the_bases_transport() {
+fn the_only_things_reaching_out_of_the_repository_are_the_base_libraries() {
   let read = manifest(&Path::new(ROOT).join("Cargo.toml"));
   let mut reached = vec![];
 
@@ -33,7 +35,7 @@ fn the_only_thing_reaching_out_of_the_repository_is_the_bases_transport() {
       };
 
       if let Some(path) = one.get("path").and_then(Value::as_str) {
-        reached.push((table.to_owned(), name.to_owned(), path.to_owned()));
+        reached.push((table, name.as_str(), path));
       }
 
       for key in ["git", "rev", "branch", "tag"] {
@@ -45,55 +47,45 @@ fn the_only_thing_reaching_out_of_the_repository_is_the_bases_transport() {
     }
   }
 
+  reached.sort_unstable();
   assert_eq!(
     reached,
-    vec![("dependencies".to_owned(), TRANSPORT.0.to_owned(), TRANSPORT.1.to_owned())],
-    "the repository reaches out only to the base's transport crate"
+    BASE.map(|(name, path)| ("dependencies", name, path)),
+    "the repository reaches out only to the base libraries"
   );
 }
 
 #[test]
-fn the_transport_crate_is_the_base_library_the_declaration_allows() {
-  let (name, path, _) = TRANSPORT;
-  let taken = manifest(&Path::new(ROOT).join("Cargo.toml"))
-    .get("dependencies")
-    .and_then(Value::as_table)
-    .and_then(|entries| entries.get(name))
-    .and_then(Value::as_table)
-    .expect("the manifest names the transport crate")
-    .get("path")
-    .and_then(Value::as_str)
-    .expect("it is taken by path")
-    .to_owned();
+fn the_crates_taken_are_the_base_libraries_the_declaration_allows() {
+  for (name, path) in BASE {
+    // The path leads to the base checkout beside this one, to a package named for the base library.
+    let there = Path::new(ROOT).join(path).join("Cargo.toml");
 
-  // The path leads to the base checkout beside this one, to a package named for the base library.
-  let there = Path::new(ROOT).join(&taken).join("Cargo.toml");
-  assert_eq!(taken, path);
-  if there.is_file() {
-    let package = manifest(&there)
-      .get("package")
-      .and_then(Value::as_table)
-      .and_then(|package| package.get("name"))
-      .and_then(Value::as_str)
-      .expect("the crate names its package")
-      .to_owned();
+    if there.is_file() {
+      let package = manifest(&there)
+        .get("package")
+        .and_then(|package| package.get("name"))
+        .and_then(Value::as_str)
+        .expect("the crate names its package")
+        .to_owned();
 
-    assert_eq!(package, TRANSPORT.2, "the path leads to another package than the base library named");
+      assert_eq!(package, name, "the path leads to another package than the base library named");
+    }
   }
 
   let declaration = manifest(&Path::new(ROOT).join("testbed.toml"));
-  let allowed: Vec<String> = declaration
+  let allowed: Vec<&str> = declaration
     .get("check")
     .and_then(|check| check.get("base_libraries"))
     .and_then(Value::as_array)
     .expect("the declaration names the base libraries")
     .iter()
-    .map(|one| one.as_str().expect("a base library is a name").to_owned())
+    .map(|one| one.as_str().expect("a base library is a name"))
     .collect();
 
   assert_eq!(
     allowed,
-    [TRANSPORT.0.to_owned()],
-    "the declaration allows the base library that is taken"
+    BASE.map(|(name, _)| name),
+    "the declaration allows the base libraries that are taken"
   );
 }

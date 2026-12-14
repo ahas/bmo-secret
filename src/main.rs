@@ -1,8 +1,9 @@
 //! The binary (docs/api.md, 「The binary」): with its settings from its arguments, its environment and its
 //! settings file, serves the store's routes until SIGTERM or SIGINT drains it; or, started with a
 //! subcommand, asks its health, lists a space's names, writes one value under one name at a terminal, or
-//! takes one away. Every command but the service reaches the service over its routes, so a name written at
-//! a terminal and a name written by a caller stand under one lock and one set of rules.
+//! takes one away. Every command that reaches the service does so over its routes, so a name written at a
+//! terminal and a name written by a caller stand under one lock and one set of rules. `account-settings`
+//! names the account service in the settings file instead.
 
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
@@ -13,6 +14,8 @@ use std::time::Duration;
 use chrono::{Local as MachineZone, TimeZone as _};
 use clap::{Args, Parser, Subcommand};
 use futures_util::Stream;
+use secret_store::account_settings::{self, Given};
+use secret_store::admission::Account;
 use secret_store::client::{Client, Failure};
 use secret_store::routes::Service;
 use secret_store::service::{self, Ended};
@@ -99,19 +102,31 @@ enum Command {
     #[arg(value_name = "NAME")]
     name: String,
   },
+  /// Names the account service in the settings file where it names none.
+  AccountSettings {
+    /// The account service's address.
+    #[arg(long)]
+    account_url: String,
+    /// The file holding the token the account service is asked with.
+    #[arg(long)]
+    account_token_file: String,
+    /// The platform's data root, whose `env/identity` folder holds the store's key.
+    #[arg(long)]
+    platform_data_root: String,
+  },
 }
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> ExitCode {
   let Settings {
     command,
-    file,
+    file: named,
     listen,
     dir,
     root_space,
     token_file,
   } = Settings::parse();
-  let read = SettingsFile::find(file.as_deref());
+  let read = SettingsFile::find(named.as_deref());
 
   // The settings file is read once, by every command alike: where it is named and does not read, nothing
   // else is asked.
@@ -120,8 +135,22 @@ async fn main() -> ExitCode {
     Ok(file) => match command {
       None => match service(listen, dir, root_space, token_file, file) {
         Err(sentence) => Err(sentence),
-        Ok((listen, folder, root, token_file)) => serve(listen, folder, root, &token_file).await,
+        Ok((listen, folder, root, token_file, account)) => {
+          serve(listen, folder, root, &token_file, account).await
+        }
       },
+      Some(Command::AccountSettings {
+        account_url,
+        account_token_file,
+        platform_data_root,
+      }) => name_account(
+        named.as_deref(),
+        &Given {
+          account_url: &account_url,
+          account_token_file: &account_token_file,
+          platform_data_root: &platform_data_root,
+        },
+      ),
       Some(Command::Health(reach)) => health(reach, root_space, file).await,
       Some(Command::Ls(at)) => list(at, root_space, file).await,
       Some(Command::Put { at, name }) => put(at, root_space, file, &name).await,
@@ -152,15 +181,27 @@ fn token_in(file: &Path) -> Result<String, String> {
   Ok(token.to_owned())
 }
 
+/// Fills the named settings file with the account service it lacks, and prints each thing done or left.
+fn name_account(file: Option<&Path>, given: &Given<'_>) -> Result<(), String> {
+  let file = file.ok_or("No settings file is given: name it with --settings.")?;
+
+  for line in account_settings::fill(file, given)? {
+    println!("{line}");
+  }
+
+  Ok(())
+}
+
 /// The service's four settings, each from the command line or the environment where it names it, else from
-/// the settings file.
+/// the settings file, and the account service that file names.
 fn service(
   listen: Option<SocketAddr>,
   dir: Option<PathBuf>,
   root_space: Option<String>,
   token_file: Option<PathBuf>,
   file: SettingsFile,
-) -> Result<(SocketAddr, PathBuf, String, PathBuf), String> {
+) -> Result<(SocketAddr, PathBuf, String, PathBuf, Option<Account>), String> {
+  let account = Account::of(&file)?;
   let missing = |what: &str, argument: &str, key: &str| {
     format!("No {what} is given: name it with --{argument}, or as `{key}` in the settings file.")
   };
@@ -170,7 +211,7 @@ fn service(
   let token_file = token_file
     .or(file.token_file)
     .ok_or_else(|| missing("token file", "token-file", "token_file"))?;
-  Ok((listen, expanded(&dir)?, root, token_file))
+  Ok((listen, expanded(&dir)?, root, token_file, account))
 }
 
 /// The client a command reaches the service with, and the space it works in where the command names none.
@@ -232,6 +273,7 @@ async fn serve(
   folder: PathBuf,
   root_space: String,
   token_file: &Path,
+  account: Option<Account>,
 ) -> Result<(), String> {
   if !listen.ip().is_loopback() {
     return Err(format!("The listen address {listen} is not on loopback."));
@@ -244,6 +286,10 @@ async fn serve(
     .await
     .map_err(|error| format!("The address {listen} cannot be bound: {error}."))?;
   let service = Service::new(Arc::new(store), token, root_space);
+
+  if let Some(account) = &account {
+    account.declare_in_background();
+  }
 
   match service::serve(listener, service, signals, DRAIN).await {
     Err(error) => Err(format!("The service stopped serving: {error}.")),

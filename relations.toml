@@ -1,0 +1,11 @@
+# What the store's design allows, as relations. The store declares them to the account service as it starts, under
+# its own key.
+
+[[relation]]
+subject = "service:web"
+relation = "editor"
+object = "secret/space:*"
+why = "The console lists, writes and removes the secrets and the spaces it keeps for a person, and editing covers reading them."
+
+# no relation: the operator's `health`, `ls`, `put` and `rm` call this machine's service with the token file of the settings, which only the account that runs the service reads; no call between two principals of the account service.
+# no relation: a deployment's health check is that same `health` command.

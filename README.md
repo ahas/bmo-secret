@@ -7,7 +7,8 @@ needs by its name; this service is the one hand allowed to write into that folde
 keeps one space per opaque owner key and no organisation of any kind: whoever holds the bearer token names a
 space and the store opens the folder of that key, and what the key means — whose it is, who may use it —
 belongs to the caller. A value is written and never read back over HTTP: a route answers a name, its size,
-its time and the keys of its lines. It calls no other unit and stands alone.
+its time and the keys of its lines. The one unit it calls is the account service its settings name; where they
+name none it stands alone.
 
 ## Layout
 

@@ -196,8 +196,20 @@ name = "bmo-app-transport"
 version = "0.0.0"
 dependencies = [
  "axum",
+ "libc",
  "reqwest",
  "tokio",
+]
+
+[[package]]
+name = "bmo-chain"
+version = "0.0.0"
+dependencies = [
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tokio",
+ "toml",
 ]
 
 [[package]]
@@ -207,6 +219,7 @@ dependencies = [
  "axum",
  "base64 0.22.1",
  "bmo-app-transport",
+ "bmo-chain",
  "chrono",
  "clap",
  "futures-util",

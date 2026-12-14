@@ -1,9 +1,11 @@
 //! The secret store: the deployment's folder of secret files, one file per name, one space per opaque
 //! owner key (`docs/store.md`, `docs/api.md`). The service answers what stands under a name — its size, its
 //! time and the keys of its lines — and never the value itself; a value is written and then read by whoever
-//! opens the file. It calls no other unit, holds no organisation and judges nobody: the bearer token is the
-//! whole of its access control, and the key naming a space is a word the caller hands.
+//! opens the file. The one unit it calls is the account service its settings name, to which it declares what
+//! its design allows; it holds no organisation, and the key naming a space is a word the caller hands.
 
+pub mod account_settings;
+pub mod admission;
 pub mod client;
 pub mod openapi;
 pub mod refusal;

@@ -1,8 +1,12 @@
 //! The unit, the health, the install and the deployment steps (docs/api.md, 「The deployed service」): they
-//! name one binary, one settings file, one store folder, one root space and one token file, and the unit
-//! asks nothing but the release's own settings.
+//! name one binary, one settings file, one store folder, one root space and one token file, the unit asks
+//! nothing but the release's own settings, and the account service is named in settings that lack it.
 
+use std::fs;
 use std::path::Path;
+use std::process::Command;
+
+use secret_store::settings::SettingsFile;
 
 use crate::support;
 
@@ -134,7 +138,7 @@ fn the_declaration_runs_the_release_binary_and_waits_on_its_health() {
 
   assert_eq!(
     ids,
-    ["make-token", "settings", "link-unit-command"],
+    ["identity", "make-token", "settings", "account-settings", "link-unit-command"],
     "the steps the service needs, in order"
   );
 
@@ -206,4 +210,90 @@ fn the_unit_runs_the_release_binary_from_its_own_settings_and_drains_on_a_stop()
     line(&install, "settings", "file").contains(ROOT_FOLDER),
     "the install writes into that same data root"
   );
+}
+
+/// The command of the deployment step `id` names.
+fn step(id: &str) -> String {
+  declaration()["deploy"]["step"]
+    .as_array()
+    .into_iter()
+    .flatten()
+    .find(|step| step["id"].as_str() == Some(id))
+    .and_then(|step| step["command"].as_str())
+    .expect("the declaration holds the step")
+    .to_owned()
+}
+
+/// The binary's `account-settings` over `file`, given an address, a token file and a data root.
+fn name_account(file: &Path, address: &str) {
+  let ran = Command::new(env!("CARGO_BIN_EXE_bmo-secret"))
+    .args(["account-settings", "--account-url", address])
+    .args(["--account-token-file", "/given/token", "--platform-data-root", "/given"])
+    .arg("--settings")
+    .arg(file)
+    .output()
+    .expect("the binary runs");
+  assert!(ran.status.success(), "{}", String::from_utf8_lossy(&ran.stderr));
+}
+
+#[test]
+fn settings_are_given_the_account_keys_they_lack_and_keep_the_ones_they_hold() {
+  let folder = tempfile::tempdir().expect("a test folder is made");
+  let file = folder.path().join("settings.toml");
+  let held = "# chosen\nlisten = \"127.0.0.1:9123\"\naccount_url = \"http://127.0.0.1:9\"";
+  fs::write(&file, held).expect("the settings are written");
+
+  name_account(&file, "http://127.0.0.1:4300");
+
+  let filled = fs::read_to_string(&file).expect("the settings read");
+  assert!(filled.starts_with(&format!("{held}\n")), "{filled}");
+  assert_eq!(
+    SettingsFile::read(&file),
+    Ok(SettingsFile {
+      listen: Some("127.0.0.1:9123".parse().expect("an address")),
+      account_url: Some("http://127.0.0.1:9".to_owned()),
+      account_token_file: Some("/given/token".into()),
+      platform_data_root: Some("/given".into()),
+      ..SettingsFile::default()
+    })
+  );
+
+  name_account(&file, "http://127.0.0.1:4300");
+  assert_eq!(fs::read_to_string(&file).expect("the settings read"), filled);
+}
+
+#[test]
+fn settings_stand_as_they_were_where_no_address_is_given() {
+  let folder = tempfile::tempdir().expect("a test folder is made");
+  let file = folder.path().join("settings.toml");
+  let held = "listen = \"127.0.0.1:9123\"\n";
+  fs::write(&file, held).expect("the settings are written");
+
+  name_account(&file, "");
+
+  assert_eq!(fs::read_to_string(&file).expect("the settings read"), held);
+}
+
+#[test]
+fn the_account_step_leaves_a_machine_with_no_account_service_standing_alone() {
+  let home = tempfile::tempdir().expect("a test folder is made");
+  let data = home.path().join(".local/share/bmo-secret/data");
+  let release = home.path().join("release/bin");
+  fs::create_dir_all(&data).expect("the data root");
+  fs::create_dir_all(&release).expect("the release");
+  std::os::unix::fs::symlink(env!("CARGO_BIN_EXE_bmo-secret"), release.join("bmo-secret"))
+    .expect("the binary is linked");
+  let held = "listen = \"127.0.0.1:9123\"\n";
+  fs::write(data.join("settings.toml"), held).expect("the settings are written");
+
+  let ran = Command::new("sh")
+    .args(["-c", &step("account-settings")])
+    .current_dir(home.path().join("release"))
+    .env("HOME", home.path())
+    .env_remove("BMO_DATA_DIR")
+    .output()
+    .expect("the step runs");
+
+  assert!(ran.status.success(), "{}", String::from_utf8_lossy(&ran.stderr));
+  assert_eq!(fs::read_to_string(data.join("settings.toml")).expect("the settings read"), held);
 }

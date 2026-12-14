@@ -1,6 +1,8 @@
 //! What the tests share: the root, the walk over the files the repository checks read, and a store standing
 //! on loopback behind a token of the test's own, on a folder of its own that no real deployment keeps.
 
+pub mod account;
+
 use std::fs;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
