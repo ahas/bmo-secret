@@ -1,32 +1,34 @@
 //! The routes (docs/api.md, 「Routes」): the health of the service, and the list, the write, the removal and
-//! the count of one space's secrets. Every one of them stands behind the bearer token, which the layer takes
-//! once for the whole boundary; each resolves the space key the call hands to a folder under the store, and
-//! does its file work off the threads the calls are served on. None of them answers a value, and none of them
-//! asks for one.
+//! the count of one space's secrets. Every one of them stands behind the bearer token or a unit's key
+//! (docs/api.md, 「Access」), which the layer takes once for the whole boundary; each resolves the space key
+//! the call hands to a folder under the store, and does its file work off the threads the calls are served on.
+//! None of them answers a value, and none of them asks for one.
 
 use std::sync::Arc;
 
 use axum::body::Bytes;
 use axum::extract::Request;
 use axum::extract::{Path as Segment, State};
-use axum::http::{StatusCode, header};
+use axum::http::{Method, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, put};
 use axum::{Json, Router};
 
+use crate::admission::Account;
 use crate::refusal::Refusal;
 use crate::space::Space;
 use crate::stop::Stop;
 use crate::store::{Store, Written};
 use crate::wire::{Health, SecretAsk, SecretKept, SecretList, SpaceKept};
 
-/// What every route needs: the store, the token every call is asked for, the key naming the store's own
-/// folder, and the stop the drain begins on.
+/// What every route needs: the store, the token every call is asked for, the account service a key is asked
+/// of, the key naming the store's own folder, and the stop the drain begins on.
 #[derive(Clone)]
 pub struct Service {
   store: Arc<Store>,
   token: Arc<str>,
+  account: Option<Account>,
   root_space: Arc<str>,
   stop: Arc<Stop>,
 }
@@ -36,9 +38,17 @@ impl Service {
     Self {
       store,
       token: Arc::from(token.into()),
+      account: None,
       root_space: Arc::from(root_space.into()),
       stop: Arc::new(Stop::new()),
     }
+  }
+
+  /// The same service taking a unit's key too, asked of `account`; with none, the token alone lets a call in.
+  #[must_use]
+  pub fn asking(mut self, account: Option<Account>) -> Self {
+    self.account = account;
+    self
   }
 
   /// Where the store stands, as the health answer says.
@@ -73,22 +83,53 @@ pub fn router(service: Service) -> Router {
     .with_state(service)
 }
 
-/// Every route's bearer token, refused where it is missing or another. A route added to the router above is
-/// behind it without asking, which is why the check stands here and not in each handler.
+/// Every route's bearer: the service's token, or, where the settings name an account service, the key of a
+/// unit that holds what the route asks. A route added to the router above is behind it without asking, which
+/// is why the check stands here and not in each handler.
 async fn bearer(State(served): Shared, request: Request, next: Next) -> Response {
   let given = request
     .headers()
     .get(header::AUTHORIZATION)
     .and_then(|value| value.to_str().ok())
     .and_then(|value| value.strip_prefix("Bearer "));
+  let Some(given) = given else {
+    return Refusal::new(StatusCode::UNAUTHORIZED, "the request carries no bearer token").into_response();
+  };
 
-  match given {
-    Some(token) if token == &*served.token => next.run(request).await,
-    Some(_) => {
-      Refusal::new(StatusCode::UNAUTHORIZED, "the bearer token is not the service's").into_response()
+  if given != &*served.token {
+    let Some(account) = &served.account else {
+      return Refusal::new(StatusCode::UNAUTHORIZED, "the bearer token is not the service's")
+        .into_response();
+    };
+    let (relation, object) = asked(request.method(), request.uri().path());
+
+    match account.holds(given, relation, object).await {
+      Ok(true) => {}
+      Ok(false) => {
+        return Refusal::forbidden("the key is no unit's, or its unit holds no relation to this route")
+          .into_response();
+      }
+      Err(why) => {
+        return Refusal::new(
+          StatusCode::SERVICE_UNAVAILABLE,
+          format!("the key could not be checked: {why}"),
+        )
+        .coded("unchecked")
+        .into_response();
+      }
     }
-    None => Refusal::new(StatusCode::UNAUTHORIZED, "the request carries no bearer token").into_response(),
   }
+
+  next.run(request).await
+}
+
+/// The relation a call asks of a key and the object it asks it on: a read views and every other method edits,
+/// the health or the spaces as a whole, since whose space a key names is the caller's reading.
+fn asked(method: &Method, path: &str) -> (&'static str, &'static str) {
+  let relation = if method == Method::GET || method == Method::HEAD { "viewer" } else { "editor" };
+  let object = if path == "/health" { "secret/health:root" } else { "secret/space:*" };
+
+  (relation, object)
 }
 
 /// A path the boundary does not state, and a method a stated path does not take: both answered in the one

@@ -1,8 +1,9 @@
 # What installing the secret store on a fresh machine needs, read by the testbed's install verb (bmo-testbed's
 # docs/install.md, "The install declaration"). The service reads its address, its store folder, its root space
 # and its token file from the settings file in its own data root, and the install mints the bearer token beside
-# every other unit's in the data root's `env/` (docs/api.md, "The deployed service"). It calls no other unit,
-# so it names no upstream, and it stands before the unit whose routes are its front.
+# every other unit's in the data root's `env/` (docs/api.md, "The deployed service"). The one unit it calls, the
+# account service, is named in its settings by a deployment step where the machine has one, and it serves
+# without it, so it names no upstream and stands before the unit whose routes are its front.
 
 install = 1
 

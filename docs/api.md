@@ -2,19 +2,19 @@
 
 bmo-secret is the secret store: it keeps the values a deployment hands its units by name, writes them as
 files in one folder, and answers what stands under each name without ever answering the value itself. It is
-a unit of its own — built, installed, run and tested alone — and it calls no other unit, holds no
-organisation of any kind and judges nobody: the one credential it asks for is its bearer token, and the key
-that names a space is a word the caller hands and the store never interprets.
+a unit of its own — built, installed, run and tested alone — that holds no organisation of any kind: a call
+is let in by its bearer token or by a unit's key (「Access」), and the key that names a space is a word the
+caller hands and the store never interprets.
 
 ## How it stands alone
 
 - **Nothing above it is needed.** The service stands with its folder, its address and its token. Where a
   deployment has no front of its own, the service is the store and its command line is the way in.
-- **It calls nothing.** No route, hook or background work reaches another unit; what it does, it does to
-  its own folder.
+- **It calls only the account service its settings name.** With none named, no route, hook or background
+  work reaches another unit, and the token alone lets a call in.
 - **It knows no person, unit, company, role or agent.** No such word stands in its code, its documents or
-  its answers. The caller decides whose space is whose and hands the key with every call
-  (「What stays the caller's」).
+  its answers; only `relations.toml` names the units its design lets call it. The caller decides whose space
+  is whose and hands the key with every call (「What stays the caller's」).
 
 ## Versioning
 
@@ -41,8 +41,8 @@ version.
 
 - **Bodies are JSON with camelCase keys.** Times are one integer of epoch milliseconds and end in `At`.
   Counts are integers. A field marked `?` may be absent or null.
-- **Every route takes the bearer token,** `/health` included: `Authorization: Bearer <token>`. A request
-  without it, or with another, is refused 401 `unauthorized`.
+- **Every route takes a bearer,** `/health` included: `Authorization: Bearer <token or key>` (「Access」). A
+  request without one is refused 401 `unauthorized`.
 - **A space key** in a path is the key of 「The space keys」 (`docs/store.md`), percent-encoded as one URL
   segment, so the `/` between two of its segments travels as `%2F`.
 - **A secret name** in a path is the name of 「The name of a secret」 (`docs/store.md`), percent-encoded as
@@ -52,6 +52,20 @@ version.
 - **A refusal** is a status and a body of two keys: `code`, a kebab-case word listed under 「Codes」, and
   `error`, one English sentence saying what was wrong. A caller matches on `code`, never on `error`. A
   refusal about a name or a key does not repeat it.
+
+## Access
+
+- **The service's token lets a call into every route.**
+- **A unit's key lets a call in where its unit holds what the route asks,** and only where the settings name
+  an account service. A bearer that is not the token is taken as a key and asked of that service: `viewer`
+  for `GET` and `HEAD` and `editor` for every other method, on `secret/space:*` for the spaces' routes and on
+  `secret/health:root` for `/health`. It is judged on the spaces as a whole, never on one space's key.
+- **A key of no unit, or of a unit without the relation, is refused 403 `forbidden`;** where the account
+  service does not answer, a key is refused 503 `unchecked`. With no account service named, a bearer that is
+  not the token is refused 401 `unauthorized`.
+- **What the design allows is `relations.toml`,** declared as the service starts, in the background, under the
+  store's own key, `env/identity/secret.token` of the platform's data root. An account service that is not
+  reached or is failing is asked again; a refusal is said once and not asked again.
 
 ## The things it holds
 
@@ -65,7 +79,7 @@ version.
 
 ## Routes
 
-Every route is under the bearer token. A space's routes answer nothing about a space whose folder does not
+Every route is under a bearer (「Access」). A space's routes answer nothing about a space whose folder does not
 stand: its list is empty and its count is none.
 
 | Route | What it does |
@@ -137,7 +151,9 @@ is the deployment's own and is never removed.
 
 | Code | Status | When |
 | --- | --- | --- |
-| `unauthorized` | 401 | No bearer token, or another one |
+| `unauthorized` | 401 | No bearer, or one that is not the token where no account service is named |
+| `forbidden` | 403 | A key of no unit, or of a unit without the relation the route asks |
+| `unchecked` | 503 | A key the account service did not answer for |
 | `bad-space` | 400 | The key names no space (`docs/store.md`, 「The space keys」) |
 | `bad-name` | 400 | The name is no secret's (`docs/store.md`, 「The name of a secret」) |
 | `empty-value` | 400 | The value to write is empty |
@@ -167,13 +183,16 @@ is absent, in the environment, or, where neither names it, in the settings file 
 | `health`, `ls`, `put`, `rm` | `--token-file` | `SECRET_TOKEN_FILE` | the file holding the token, where no token is given; the settings' `token_file` where absent |
 | `ls`, `put`, `rm` | `--space` | — | the space the command works in; the settings' `root_space` where absent |
 | `put`, `rm` | the name | — | the secret's name, as `docs/store.md` takes it |
+| `account-settings` | `--account-url`, `--account-token-file`, `--platform-data-root` | — | what the settings file is to name where it does not |
 
 ### The settings file
 
-The settings file is TOML with four keys, each optional: `listen`, the IP address and port the service
+The settings file is TOML with seven keys, each optional: `listen`, the IP address and port the service
 listens on and `health`, `ls`, `put` and `rm` reach it at; `dir`, the store's folder; `root_space`, the key
-naming that folder as a space, `root` where absent; and `token_file`, the file holding the bearer token. A
-path is read as it is written, except a leading `~/`, which stands for the home of the user the command
+naming that folder as a space, `root` where absent; `token_file`, the file holding the bearer token;
+`account_url`, the account service's address; `account_token_file`, the file holding the token that service
+is asked with; and `platform_data_root`, the platform's data root, whose `env/identity` folder holds the
+store's key. Where `account_url` is absent or empty the store stands alone. A path is read as it is written, except a leading `~/`, which stands for the home of the user the command
 runs as. A key it does not name refuses the file. The service and the reading commands read the same file,
 so a command reaches the service at the address the service was told to listen on, with the token it was
 told to take, at the folder it was told to keep.
@@ -189,8 +208,8 @@ told to take, at the folder it was told to keep.
 
 The service stands where every setting is there: an address to bind, on loopback, a folder to keep and a
 token to take. A setting missing or not read, an address not on loopback, a token file that does not read or
-holds nothing, or a store folder that cannot be opened for reading stops the service before it serves
-anything, with an English sentence on standard error and a non-zero exit. A folder that does not stand yet
+holds nothing, a store folder that cannot be opened for reading, or an `account_url` with no readable
+`account_token_file` or no `platform_data_root` stops the service before it serves anything, with an English sentence on standard error and a non-zero exit. A folder that does not stand yet
 is open: the first write makes it, and until then every space is empty.
 
 Once the port is bound the routes are served. The service stops on SIGTERM or SIGINT by draining: it takes
@@ -204,6 +223,12 @@ Asks `GET /health` at the address its settings, the environment or `--address` n
 name, waiting at most five seconds. It exits 0 with one English sentence on standard output where the
 service answers ready, naming the folder it keeps; anything else exits 1 with a sentence on standard error
 saying what it found.
+
+### `account-settings`
+
+Adds to the file `--settings` names each of `account_url`, `account_token_file` and `platform_data_root` that
+it lacks, keeping every line that stands, and prints one line for each. Where a key it lacks is given empty,
+the file is left as it is.
 
 ### `ls`, `put` and `rm`
 
@@ -244,12 +269,14 @@ it does not answer at all, or where no address or no token is to be had.
   in its deploy tree under `~/.local/share/bmo-secret`. A deployment links the binary into the folder
   holding `bmo`, so `bmo-secret ls` and `bmo-secret put <name>` are the command's own, answering through the
   service at the address and token its settings name.
+- **A deployment makes the store's key** at `env/identity/secret.token` of the platform's data root where none
+  stands, and runs `account-settings` with the address `env/web.env` gives as `WEB_ADDRESS`, the token file
+  `env/web.token` and that data root. A machine without them leaves the store standing alone.
 - **Its bearer token is the file the install mints in the data root's `env/`** beside every other unit's,
   kept across deployments; a caller is given the same token through its own settings.
 - **Its data root holds only its settings and its token file's path:** nothing to back up beyond what the
   deployment's own backup of its folder of files already takes, and no snapshot of its own to make. A
-  deployment takes no step before the flip but the release link, and waits on the binary's `health` before
-  it watches the unit stay up.
+  deployment waits on the binary's `health` before it watches the unit stay up.
 - **A stop waits for the drain.** systemd sends one SIGTERM and waits with no clock of its own for the
   service to end, which the service's drain deadline bounds (「The service」); it never escalates to a kill.
 
@@ -263,8 +290,8 @@ The store answers what stands under a name in a space. Everything about whose sp
 built on what a file's line keys mean, stands with the caller and names nothing here:
 
 - **Who may use which space,** and by what right: who is signed in, what standing they hold, which spaces
-  are theirs, which are shared, and what a refusal of one says. The service trusts the bearer token
-  completely: whatever key a call carrying it hands is the key the store opens.
+  are theirs, which are shared, and what a refusal of one says. The service trusts a call it lets in
+  completely: whatever space key that call hands is the key the store opens.
 - **Which keys there are,** what they are named for, and where their folders came from. A key is a path
   under the store's folder and nothing more; a caller who names keys after people, units or machines keeps
   that naming in its own code.

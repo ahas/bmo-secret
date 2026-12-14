@@ -285,7 +285,7 @@ async fn serve(
   let listener = TcpListener::bind(listen)
     .await
     .map_err(|error| format!("The address {listen} cannot be bound: {error}."))?;
-  let service = Service::new(Arc::new(store), token, root_space);
+  let service = Service::new(Arc::new(store), token, root_space).asking(account.clone());
 
   if let Some(account) = &account {
     account.declare_in_background();

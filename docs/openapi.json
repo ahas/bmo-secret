@@ -56,6 +56,26 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "The call is refused, with the code a caller matches on.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refused"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The call is refused, with the code a caller matches on.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refused"
+                }
+              }
+            }
           }
         }
       }
@@ -101,6 +121,26 @@
             }
           },
           "401": {
+            "description": "The call is refused, with the code a caller matches on.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refused"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The call is refused, with the code a caller matches on.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refused"
+                }
+              }
+            }
+          },
+          "503": {
             "description": "The call is refused, with the code a caller matches on.",
             "content": {
               "application/json": {
@@ -193,6 +233,26 @@
               }
             }
           },
+          "403": {
+            "description": "The call is refused, with the code a caller matches on.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refused"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The call is refused, with the code a caller matches on.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refused"
+                }
+              }
+            }
+          },
           "409": {
             "description": "The call is refused, with the code a caller matches on.",
             "content": {
@@ -247,6 +307,26 @@
             }
           },
           "401": {
+            "description": "The call is refused, with the code a caller matches on.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refused"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The call is refused, with the code a caller matches on.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refused"
+                }
+              }
+            }
+          },
+          "503": {
             "description": "The call is refused, with the code a caller matches on.",
             "content": {
               "application/json": {
@@ -329,6 +409,26 @@
               }
             }
           },
+          "403": {
+            "description": "The call is refused, with the code a caller matches on.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refused"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The call is refused, with the code a caller matches on.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refused"
+                }
+              }
+            }
+          },
           "409": {
             "description": "The call is refused, with the code a caller matches on.",
             "content": {
@@ -400,6 +500,16 @@
               }
             }
           },
+          "503": {
+            "description": "The call is refused, with the code a caller matches on.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refused"
+                }
+              }
+            }
+          },
           "409": {
             "description": "The call is refused, with the code a caller matches on.",
             "content": {
@@ -418,7 +528,8 @@
     "securitySchemes": {
       "bearer": {
         "type": "http",
-        "scheme": "bearer"
+        "scheme": "bearer",
+        "description": "The service's token, or, where the deployment names an account service, a unit's key whose relation to the route that service answers."
       }
     },
     "schemas": {

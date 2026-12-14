@@ -1,5 +1,6 @@
 //! What the store's design allows (docs/api.md, "Access"): its `relations.toml`, declared to the account
-//! service under the store's own key where the settings name one.
+//! service under the store's own key where the settings name one, and that service's answer to whether a
+//! unit's key holds what a route asks.
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -23,7 +24,7 @@ pub fn designed() -> Result<Vec<Designed>, String> {
   read_designed(RELATIONS)
 }
 
-/// The account service the store declares to.
+/// The account service the store declares to and asks.
 #[derive(Clone)]
 pub struct Account {
   chain: Chain,
@@ -34,7 +35,9 @@ impl Account {
   /// The account service at `address`, asked with `token`, the store's key read from under `data_root`.
   pub fn new(address: &str, token: &str, data_root: PathBuf) -> Self {
     Self {
-      chain: Chain::new(address, token, NAMESPACE, ASK_WAIT).with_road(bmo_app_transport::apply),
+      chain: Chain::new(address, token, NAMESPACE, ASK_WAIT)
+        .with_road(bmo_app_transport::apply)
+        .keyed(identity_key(&data_root, NAMESPACE).ok()),
       data_root,
     }
   }
@@ -60,6 +63,12 @@ impl Account {
     }
 
     Ok(Some(Self::new(address, token, expanded(root)?)))
+  }
+
+  /// Whether the unit behind `key` holds `relation` on `object`; an error where the account service does not
+  /// answer. A key it does not know holds nothing.
+  pub async fn holds(&self, key: &str, relation: &str, object: &str) -> Result<bool, String> {
+    self.chain.check_caller(key, relation, object, None).await.map(|verdict| verdict.holds)
   }
 
   /// The declaration, asked again after `pause` while the account service is not reached or failing; answers

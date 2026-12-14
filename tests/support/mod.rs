@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+use secret_store::admission::Account;
 use secret_store::routes::Service;
 use secret_store::service;
 use secret_store::store::Store;
@@ -106,13 +107,18 @@ impl Drop for Standing {
 /// The store standing on its own loopback port, serving until the returned guard is dropped. The folder is
 /// made empty for the test and taken away with it.
 pub async fn standing() -> Standing {
+  standing_asking(None).await
+}
+
+/// The same store taking a unit's key too, asked of `account`.
+pub async fn standing_asking(account: Option<Account>) -> Standing {
   let folder = tempfile::tempdir().expect("a test folder is made");
   let store = Arc::new(Store::at(folder.path().to_path_buf()));
   let listener = TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], 0)))
     .await
     .expect("a loopback port is free");
   let port = listener.local_addr().expect("the port the test got").port();
-  let service = Service::new(store, TOKEN, ROOT_SPACE);
+  let service = Service::new(store, TOKEN, ROOT_SPACE).asking(account);
   let served = tokio::spawn(async move {
     let never = futures_util::stream::pending::<()>();
     let _ = service::serve(listener, service, never, Duration::from_secs(1)).await;

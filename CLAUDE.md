@@ -12,13 +12,15 @@ These rules hold every change to this repository.
 ## Boundaries
 
 - **It runs on its own.** Building, running and testing the store needs no context from another repository:
-  no document, policy file or setting of another service, and no checkout beside it but the base's transport
-  crate, whose road a call to a service standing on this machine travels.
-- **It calls nothing.** No route, hook or background work reaches another unit: what it does, it does to its
-  own folder.
+  no document, policy file or setting of another service, and no checkout beside it but the base libraries:
+  the transport crate, whose road a call to a service standing on this machine travels, and the account
+  service's client.
+- **It calls only the account service its settings name.** It declares its relations there and asks it whose
+  a key is; with none named, no route, hook or background work reaches another unit and the token alone lets
+  a call in. What it keeps, it keeps in its own folder.
 - **It knows no caller and no organisation.** No person, unit, company, role, agent or calling service is
-  named in its code, its documents, its answers or its tests, and it keeps no list of callers a new caller
-  would have to be added to. A space is named by an opaque key the call hands and nothing else: the caller
+  named in its code, its documents, its answers or its tests; only `relations.toml` names the units its
+  design lets call it. A space is named by an opaque key the call hands and nothing else: the caller
   judges whose space is whose, and what a file's line keys mean is the caller's reading. A request to branch
   on what a key stands for is a feature of the caller, not of this store.
 - **No value ever leaves.** No route answers a value, no log line carries one, and no refusal repeats a
@@ -28,8 +30,9 @@ These rules hold every change to this repository.
   and offers others only what `docs/api.md` states.
 - **References run one way.** A caller depends on the store, never the store on a caller.
 - **Dependencies:** crates from the registry pinned in the manifest, and among other repositories only the
-  base library `bmo-app-transport`, whose road reaches a same-host service by its socket: nothing else by
-  path out of the repository and nothing by git. The dependency check in `tests/` holds this.
+  base libraries `bmo-app-transport`, whose road reaches a same-host service by its socket, and `bmo-chain`,
+  the account service's client: nothing else by path out of the repository and nothing by git. The dependency
+  check in `tests/` holds this.
 - **No lookup table standing in for polymorphism.** A value that differs per member belongs to that member;
   here that means a key's meaning, a file's kind and a space's holders all belong to the caller.
 - **No hand-written parser for a general format.** TOML, JSON, base64, command lines and percent-encoding are

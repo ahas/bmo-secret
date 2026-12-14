@@ -2,7 +2,8 @@
 //! owner key (`docs/store.md`, `docs/api.md`). The service answers what stands under a name — its size, its
 //! time and the keys of its lines — and never the value itself; a value is written and then read by whoever
 //! opens the file. The one unit it calls is the account service its settings name, to which it declares what
-//! its design allows; it holds no organisation, and the key naming a space is a word the caller hands.
+//! its design allows and which it asks about a unit's key; it holds no organisation, and the key naming a
+//! space is a word the caller hands.
 
 pub mod account_settings;
 pub mod admission;
