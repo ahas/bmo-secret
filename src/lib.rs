@@ -14,7 +14,6 @@ pub mod routes;
 pub mod service;
 pub mod settings;
 pub mod space;
-pub mod stop;
 pub mod store;
 pub mod terminal;
 pub mod wire;

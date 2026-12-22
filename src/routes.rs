@@ -18,19 +18,17 @@ use axum::{Json, Router};
 use crate::admission::Account;
 use crate::refusal::Refusal;
 use crate::space::Space;
-use crate::stop::Stop;
 use crate::store::{Store, Written};
 use crate::wire::{Health, SecretAsk, SecretKept, SecretList, SpaceKept};
 
 /// What every route needs: the store, the token every call is asked for, the account service a key is asked
-/// of, the key naming the store's own folder, and the stop the drain begins on.
+/// of, and the key naming the store's own folder.
 #[derive(Clone)]
 pub struct Service {
   store: Arc<Store>,
   token: Arc<str>,
   account: Option<Account>,
   root_space: Arc<str>,
-  stop: Arc<Stop>,
 }
 
 impl Service {
@@ -40,7 +38,6 @@ impl Service {
       token: Arc::from(token.into()),
       account: None,
       root_space: Arc::from(root_space.into()),
-      stop: Arc::new(Stop::new()),
     }
   }
 
@@ -52,19 +49,13 @@ impl Service {
   }
 
   /// Where the store stands, as the health answer says.
-  pub fn dir(&self) -> String {
+  fn dir(&self) -> String {
     self.store.folder().display().to_string()
   }
 
   /// The space the key names, under the store's folder.
   fn space(&self, key: &str) -> Result<Space, Refusal> {
     Space::read(key, &self.root_space, self.store.folder())
-  }
-
-  /// The stop the serving loop hands its shutdown, so a signal closes the port and every call in flight is
-  /// answered to its end.
-  pub fn stop(&self) -> Arc<Stop> {
-    self.stop.clone()
   }
 }
 
@@ -190,9 +181,11 @@ async fn write(
   let store = service.store.clone();
 
   let (kept, written) = blocking(move || {
-    let value = if ask.fields { store.laid_over(&space, &name, &value)? } else { value };
-
-    store.put(&space, &name, &value, ask.replace || ask.fields)
+    if ask.fields {
+      store.put_fields(&space, &name, &value)
+    } else {
+      store.put(&space, &name, &value, ask.replace)
+    }
   })
   .await?;
   let status = match written {
@@ -221,7 +214,7 @@ async fn delete_secret(
 
 /// The bytes a value carries under its encoding. A value that does not decode is refused naming nothing of
 /// it.
-pub fn bytes_of(ask: &SecretAsk) -> Result<Vec<u8>, Refusal> {
+fn bytes_of(ask: &SecretAsk) -> Result<Vec<u8>, Refusal> {
   use base64::Engine;
 
   match ask.encoding {

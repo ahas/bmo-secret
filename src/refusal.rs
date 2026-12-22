@@ -32,8 +32,6 @@ fn code_of(status: StatusCode) -> &'static str {
     StatusCode::UNAUTHORIZED => "unauthorized",
     StatusCode::FORBIDDEN => "forbidden",
     StatusCode::NOT_FOUND => "not-found",
-    StatusCode::CONFLICT => "conflict",
-    StatusCode::SERVICE_UNAVAILABLE => "not-ready",
     _ => "failed",
   }
 }
@@ -65,8 +63,8 @@ impl Refusal {
     Self::new(StatusCode::NOT_FOUND, detail)
   }
 
-  pub fn conflict(detail: impl Into<String>) -> Self {
-    Self::new(StatusCode::CONFLICT, detail)
+  pub fn conflict(code: &'static str, detail: impl Into<String>) -> Self {
+    Self::new(StatusCode::CONFLICT, detail).coded(code)
   }
 
   /// The refusal that a folder, a file or a move could not be done, said without the name it was about.

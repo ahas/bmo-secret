@@ -4,7 +4,7 @@
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, Barrier};
 
 use secret_store::space::Space;
 use secret_store::store::{Store, Written};
@@ -18,7 +18,7 @@ struct Kept {
 
 fn store() -> Kept {
   let folder = tempfile::tempdir().expect("a test folder is made");
-  let store = Arc::new(Store::at(folder.path().to_path_buf()));
+  let store = Arc::new(Store::open(folder.path()).expect("the store opens"));
 
   Kept { store, folder }
 }
@@ -128,6 +128,8 @@ fn a_folder_in_the_space_is_no_secret_name_and_is_never_listed() {
 
   let refusal = held.store.put(&space, "users", b"v\n", false).expect_err("a folder is no name");
   assert_eq!(refusal.code, "name-is-a-folder");
+  let refusal = held.store.put_fields(&space, "users", b"A=1\n").expect_err("nor for a write of fields");
+  assert_eq!(refusal.code, "name-is-a-folder");
 
   held
     .store
@@ -196,21 +198,43 @@ fn lines_are_laid_over_the_standing_ones_and_a_new_field_is_added_after_them() {
     .put(&space, "login", b"USERNAME=a\nPASSWORD=old\nHOST=h\n", false)
     .expect("the write goes");
 
-  let laid = held
-    .store
-    .laid_over(&space, "login", b"PASSWORD=new\nEXTRA=e\n")
-    .expect("the lines lay over");
+  let (_, written) =
+    held.store.put_fields(&space, "login", b"PASSWORD=new\nEXTRA=e\n").expect("the lines lay over");
 
+  assert_eq!(written, Written::Replaced);
   assert_eq!(
-    String::from_utf8(laid).expect("the value is text"),
+    fs::read_to_string(held.folder.path().join("login")).expect("the file reads"),
     "USERNAME=a\nPASSWORD=new\nHOST=h\nEXTRA=e\n"
   );
 
-  let nothing = held
+  let (_, written) = held
     .store
-    .laid_over(&space, "fresh", b"A=1\n")
+    .put_fields(&space, "fresh", b"A=1\n")
     .expect("a name that holds nothing takes the lines");
-  assert_eq!(String::from_utf8(nothing).expect("the value is text"), "A=1\n");
+  assert_eq!(written, Written::Made);
+  assert_eq!(fs::read_to_string(held.folder.path().join("fresh")).expect("the file reads"), "A=1\n");
+}
+
+#[test]
+fn fields_written_to_one_name_at_once_all_stand() {
+  let held = store();
+  let space = space(&held.store, ROOT);
+  let fields: Vec<String> = (0..8).map(|one| format!("FIELD_{one}=v")).collect();
+  let start = Barrier::new(fields.len());
+
+  std::thread::scope(|scope| {
+    for field in &fields {
+      scope.spawn(|| {
+        start.wait();
+        held.store.put_fields(&space, "login", field.as_bytes()).expect("the lines lay over");
+      });
+    }
+  });
+
+  let written = fs::read_to_string(held.folder.path().join("login")).expect("the file reads");
+  let mut stood: Vec<&str> = written.lines().collect();
+  stood.sort_unstable();
+  assert_eq!(stood, fields);
 }
 
 #[test]

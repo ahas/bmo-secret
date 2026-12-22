@@ -5,7 +5,7 @@
 use std::io::{self, BufRead, Read, Write};
 
 /// Whether standard input is the terminal, which is what makes a hidden ask the way to read a value.
-pub fn stdin_is_terminal() -> bool {
+fn stdin_is_terminal() -> bool {
   // SAFETY: `STDIN_FILENO` is this process's own, and `isatty` only reads its terminal settings.
   unsafe { libc::isatty(libc::STDIN_FILENO) == 1 }
 }

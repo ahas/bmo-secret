@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use futures_util::{Stream, StreamExt};
 use tokio::net::TcpListener;
+use tokio::sync::oneshot;
 
 use crate::routes::{Service, router};
 
@@ -28,15 +29,14 @@ pub async fn serve(
   signals: impl Stream<Item = ()>,
   drain: Duration,
 ) -> io::Result<Ended> {
-  let stop = service.stop();
+  let (stopping, stop) = oneshot::channel::<()>();
   let served = async {
     // Both roads answer this router: the address configured, and the machine's socket beside its port.
-    let ended = bmo_app_transport::serving(listener, router(service))
-      .with_graceful_shutdown(stop.begun())
-      .await;
-    // Serving that ends of itself stops the rest too, so the drain below still ends.
-    stop.begin();
-    ended
+    bmo_app_transport::serving(listener, router(service))
+      .with_graceful_shutdown(async move {
+        let _ = stop.await;
+      })
+      .await
   };
   tokio::pin!(served);
   let mut signals = std::pin::pin!(signals);
@@ -45,7 +45,7 @@ pub async fn serve(
     ended = &mut served => return ended.map(|()| Ended::Drained),
     Some(()) = signals.next() => {}
   }
-  stop.begin();
+  let _ = stopping.send(());
   eprintln!(
     "The service is stopping: it takes nothing new and waits up to {} seconds for the calls in flight.",
     drain.as_secs_f64()

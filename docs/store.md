@@ -72,7 +72,7 @@ A write puts a whole value under a name, and never anything between:
 - **One write goes at a time,** under the store's own lock, off the threads the calls are served on; a
   write waits for the one before it and answers in its turn.
 - **A write of lines laid over a value** reads the lines the name holds, lays the lines the call gives
-  over them and writes the result as any other write does (`docs/api.md`, 「PUT
+  over them and writes the result, all under that one lock, as any other write does (`docs/api.md`, 「PUT
   `/spaces/{spaceKey}/secrets/{name}`」).
 
 ## What is read of a file, and what never is

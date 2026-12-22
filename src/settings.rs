@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 
 /// The file a release's binary reads where none is named, in the folder above the binary's own.
-pub const BESIDE_THE_RELEASE: &str = "settings.toml";
+const BESIDE_THE_RELEASE: &str = "settings.toml";
 
 /// The key naming the store's own folder as a space, where the settings name none.
 pub const DEFAULT_ROOT_SPACE: &str = "root";

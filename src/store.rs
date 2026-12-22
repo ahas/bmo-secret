@@ -15,7 +15,7 @@ use crate::space::{PREVIOUS, Space};
 use crate::wire::{SecretEntry, SecretKept};
 
 /// The longest name the store takes, so the name with the store's own suffix stays a file name.
-pub const NAME_MAX: usize = 200;
+const NAME_MAX: usize = 200;
 /// A file's mode: its owner reads and writes it, and nobody else anything.
 const FILE_MODE: u32 = 0o600;
 /// The folder's mode, where the store makes it.
@@ -38,14 +38,6 @@ pub enum Written {
 }
 
 impl Store {
-  /// The store on `folder`, the deployment's own folder of files.
-  pub fn at(folder: impl Into<PathBuf>) -> Self {
-    Self {
-      folder: folder.into(),
-      writing: Mutex::new(()),
-    }
-  }
-
   pub fn folder(&self) -> &Path {
     &self.folder
   }
@@ -53,7 +45,10 @@ impl Store {
   /// The store opened for use: the folder stands as a folder, or stands nowhere at all and the first write
   /// makes it. A file, a link or anything else in its place is refused, since the store is that folder.
   pub fn open(folder: impl Into<PathBuf>) -> Result<Self, String> {
-    let store = Self::at(folder);
+    let store = Self {
+      folder: folder.into(),
+      writing: Mutex::new(()),
+    };
     let standing = store.folder.as_path();
 
     match fs::symlink_metadata(standing) {
@@ -115,8 +110,7 @@ impl Store {
         files_under(&space.folder).map_err(|why| Refusal::failed("the space's folder cannot be read", &why))
       }
       Ok(_) => Err(
-        Refusal::conflict("the key stands in the store's folder as something other than a folder")
-          .coded("not-a-folder"),
+        Refusal::conflict("not-a-folder", "the key stands in the store's folder as something other than a folder"),
       ),
       Err(why) if why.kind() == ErrorKind::NotFound => Ok(0),
       Err(why) => Err(Refusal::failed("the space's folder cannot be read", &why)),
@@ -158,11 +152,24 @@ impl Store {
   ) -> Result<(SecretKept, Written), Refusal> {
     named(name)?;
 
+    let writing = self.lock();
+
+    self.write(&writing, space, name, value, replace)
+  }
+
+  // The write itself, for a caller already holding the store's lock.
+  fn write(
+    &self,
+    _writing: &MutexGuard<'_, ()>,
+    space: &Space,
+    name: &str,
+    value: &[u8],
+    replace: bool,
+  ) -> Result<(SecretKept, Written), Refusal> {
     if value.is_empty() {
       return Err(Refusal::bad("the value is empty").coded("empty-value"));
     }
 
-    let _writing = self.lock();
     let folder = &space.folder;
     let path = folder.join(name);
     let previous = folder.join(format!("{name}{PREVIOUS}"));
@@ -172,8 +179,7 @@ impl Store {
 
     if standing && !replace {
       return Err(
-        Refusal::conflict("a secret stands under the name, and replacing it was not asked")
-          .coded("secret-exists"),
+        Refusal::conflict("secret-exists", "a secret stands under the name, and replacing it was not asked"),
       );
     }
 
@@ -216,24 +222,25 @@ impl Store {
     ))
   }
 
-  /// The `field=value` lines of `given` laid over the lines the secret under `name` holds: each given line
-  /// replaces the line of its field, every other line stands, and a field the secret did not hold is added
-  /// after them; a name that holds nothing yet takes the lines given.
-  pub fn laid_over(&self, space: &Space, name: &str, given: &[u8]) -> Result<Vec<u8>, Refusal> {
+  /// The `field=value` lines of `given` laid over the lines the secret under `name` holds, read and written
+  /// under one lock: each given line replaces the line of its field, every other line stands, and a field the
+  /// secret did not hold is added after them; a name that holds nothing yet takes the lines given.
+  pub fn put_fields(&self, space: &Space, name: &str, given: &[u8]) -> Result<(SecretKept, Written), Refusal> {
     named(name)?;
 
-    let text = |bytes: &[u8]| {
-      String::from_utf8(bytes.to_vec())
-        .map_err(|_| Refusal::bad("a value of fields is not text").coded("not-text"))
+    let text = |bytes: Vec<u8>| {
+      String::from_utf8(bytes).map_err(|_| Refusal::bad("a value of fields is not text").coded("not-text"))
     };
-    let given = text(given)?;
-    let standing = match fs::read(space.folder.join(name)) {
-      Ok(bytes) => text(&bytes)?,
-      Err(why) if why.kind() == ErrorKind::NotFound => String::new(),
-      Err(why) => return Err(Refusal::failed("the value standing cannot be read", &why)),
+    let given = text(given.to_vec())?;
+    let writing = self.lock();
+    let path = space.folder.join(name);
+    let standing = if stands_as_file(&path)? {
+      text(fs::read(&path).map_err(|why| Refusal::failed("the value standing cannot be read", &why))?)?
+    } else {
+      String::new()
     };
 
-    Ok(fields_laid_over(&standing, &given).into_bytes())
+    self.write(&writing, space, name, fields_laid_over(&standing, &given).as_bytes(), true)
   }
 
   /// The secret under `name` in the space moved aside to `<name>.previous`, in place of any earlier one.
@@ -265,12 +272,10 @@ fn stands_as_file(path: &Path) -> Result<bool, Refusal> {
   match fs::symlink_metadata(path) {
     Ok(what) if what.file_type().is_file() => Ok(true),
     Ok(what) if what.is_dir() => Err(
-      Refusal::conflict("the name stands in the space as a folder, and a folder is no secret's name")
-        .coded("name-is-a-folder"),
+      Refusal::conflict("name-is-a-folder", "the name stands in the space as a folder, and a folder is no secret's name"),
     ),
     Ok(_) => Err(
-      Refusal::conflict("the name stands in the space as something other than a file, a folder or a link")
-        .coded("not-a-file"),
+      Refusal::conflict("not-a-file", "the name stands in the space as something other than a file, a folder or a link"),
     ),
     Err(why) if why.kind() == ErrorKind::NotFound => Ok(false),
     Err(why) => Err(Refusal::failed("the space's folder cannot be read", &why)),
@@ -280,7 +285,7 @@ fn stands_as_file(path: &Path) -> Result<bool, Refusal> {
 /// Whether `name` is one the store takes: a plain file name of letters, digits, `.`, `_` and `-`, beginning
 /// with no dot and not ending in `.previous`. The refusal does not repeat the name, since a value pasted into
 /// the wrong box would be repeated with it.
-pub fn named(name: &str) -> Result<(), Refusal> {
+fn named(name: &str) -> Result<(), Refusal> {
   let plain = !name.is_empty()
     && name.len() <= NAME_MAX
     && name
@@ -335,7 +340,7 @@ fn keys_of(path: &Path) -> Option<Vec<String>> {
 /// The `field=value` lines of `given` laid over those of `standing`: each given line replaces the standing
 /// line of its field, the field being what comes before its first `=`, every other standing line stays where
 /// it was, and a field `standing` did not hold is added after them, each line ended by a newline.
-pub fn fields_laid_over(standing: &str, given: &str) -> String {
+fn fields_laid_over(standing: &str, given: &str) -> String {
   let field = |line: &str| line.split_once('=').map(|(field, _)| field.trim().to_owned());
   let mut given: Vec<(Option<String>, &str)> = given
     .lines()

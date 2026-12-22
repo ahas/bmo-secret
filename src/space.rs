@@ -19,8 +19,6 @@ pub const PREVIOUS: &str = ".previous";
 /// The space one call works in: the store's own folder, or a folder under it.
 #[derive(Clone, Debug)]
 pub struct Space {
-  /// The key as the call handed it.
-  pub key: String,
   /// The folder the key names.
   pub folder: PathBuf,
   /// Whether this is the store's own folder, which is no space to remove.
@@ -34,7 +32,6 @@ impl Space {
   pub fn read(key: &str, root_space: &str, store: &Path) -> Result<Self, Refusal> {
     if key == root_space {
       return Ok(Self {
-        key: key.to_owned(),
         folder: store.to_path_buf(),
         is_root: true,
       });
@@ -50,7 +47,6 @@ impl Space {
     }
 
     Ok(Self {
-      key: key.to_owned(),
       folder: store.join(key),
       is_root: false,
     })
@@ -59,7 +55,7 @@ impl Space {
 
 /// Whether `key` is one the store takes: a path of segments under the store's folder that cannot lead out
 /// of it and cannot name a hidden file or a previous value.
-pub fn shaped(key: &str) -> bool {
+fn shaped(key: &str) -> bool {
   !key.is_empty()
     && key.len() <= KEY_MAX
     && key.split('/').count() <= SEGMENTS_MOST

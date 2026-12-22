@@ -78,7 +78,7 @@ pub async fn standing() -> Standing {
 /// The same store taking a unit's key too, asked of `account`.
 pub async fn standing_asking(account: Option<Account>) -> Standing {
   let folder = tempfile::tempdir().expect("a test folder is made");
-  let store = Arc::new(Store::at(folder.path().to_path_buf()));
+  let store = Arc::new(Store::open(folder.path()).expect("the store opens"));
   let listener = TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], 0)))
     .await
     .expect("a loopback port is free");

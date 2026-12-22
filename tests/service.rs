@@ -16,7 +16,7 @@ use crate::support::{ROOT_SPACE, TOKEN};
 #[tokio::test]
 async fn the_service_answers_then_closes_its_port_and_drains() {
   let folder = tempfile::tempdir().expect("a test folder is made");
-  let store = Arc::new(Store::at(folder.path().to_path_buf()));
+  let store = Arc::new(Store::open(folder.path()).expect("the store opens"));
   let listener = TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], 0))).await.expect("a port is free");
   let port = listener.local_addr().expect("the port the test got").port();
   let service = Service::new(store.clone(), TOKEN, ROOT_SPACE);
