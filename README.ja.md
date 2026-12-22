@@ -16,11 +16,11 @@
 |---|---|
 | `src/` | サービスのパッケージ:ストア、ルート、クライアント、OpenAPI ドキュメント、そしてこれらを配信しターミナルのコマンドにもなるバイナリ |
 | `examples/` | このリポジトリが保持する OpenAPI ドキュメントを出力するプログラム |
-| `tests/` | リポジトリ自身の検査とサービスのテスト |
+| `tests/` | サービスのテスト |
 | `deploy/` | デプロイがデプロイツリーからリンクする systemd のユーザーユニット |
 | `docs/` | このサービスが何をするかの基準となる文書と、その OpenAPI ドキュメント |
 
-ルートにはパッケージの Cargo マニフェスト、バージョン、`testbed.toml`、`install.toml`、`rustfmt.toml`、
+ルートにはパッケージの Cargo マニフェスト、`testbed.toml`、`install.toml`、`rustfmt.toml`、
 `CLAUDE.md` と `LICENSE` の MIT ライセンスが置かれています。
 
 ## 文書

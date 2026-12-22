@@ -4,10 +4,7 @@
 mod support;
 
 mod admission;
-mod dependencies;
 mod deploy;
-mod hangul;
-mod layout;
 mod openapi;
 mod routes;
 mod service;

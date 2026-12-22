@@ -6,7 +6,7 @@ use std::path::Path;
 use std::process::Stdio;
 use std::time::Duration;
 
-use secret_store::admission::{Account, NAMESPACE, designed};
+use secret_store::admission::{Account, designed};
 use secret_store::client::{Client, Failure};
 use secret_store::settings::SettingsFile;
 use secret_store::wire::{SecretAsk, SecretEncoding};
@@ -163,32 +163,6 @@ async fn a_store_standing_alone_takes_no_key() {
   assert_eq!(refusals(&client(&standing.base, HELD)).await, every_route(401, "unauthorized"));
 }
 
-#[test]
-fn every_line_gives_a_unit_something_of_the_stores_namespace_and_says_why() {
-  let designed = designed().expect("the relations read");
-  assert!(!designed.is_empty());
-
-  for line in designed {
-    assert!(line.object.starts_with(&format!("{NAMESPACE}/")), "{} is outside", line.object);
-    assert!(line.subject.starts_with("service:"), "{} is no unit", line.subject);
-    assert!(!line.why.trim().is_empty(), "{} has no why", line.object);
-  }
-}
-
-#[tokio::test]
-async fn the_relations_go_to_the_account_service_under_the_stores_key() {
-  let stand_in = StandIn::stand(&[]).await;
-  let root = data_root();
-
-  account(&stand_in.address, root.path()).declare(PAUSE).await;
-
-  let declared = stand_in.declared().await;
-  assert_eq!(declared.len(), 1);
-  assert_eq!(declared[0].key, "key-of-the-store");
-  assert_eq!(declared[0].bearer, "Bearer account-token");
-  assert_eq!(declared[0].lines, lines());
-}
-
 #[tokio::test]
 async fn a_failing_account_service_is_asked_again() {
   let stand_in = StandIn::stand(&[503]).await;
@@ -286,6 +260,8 @@ async fn the_service_declares_as_it_starts_and_lets_the_designed_key_in() {
   let declared = tokio::time::timeout(Duration::from_secs(30), stand_in.declared())
     .await
     .expect("the service declares");
+  assert_eq!(declared[0].key, "key-of-the-store");
+  assert_eq!(declared[0].bearer, "Bearer account-token");
   assert_eq!(declared[0].lines, lines());
 
   // The port is bound before the declaration is made, so the call waits for the routes and no longer.

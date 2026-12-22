@@ -2,7 +2,7 @@
 
 The store is a folder of files. One file is one secret: its name is the file's name, and its value is the
 file's bytes. Nothing else is kept — no database, no index, no second copy — so a unit that reads a secret
-reads the file by its name, exactly where it always stood, and the service that owns the folder is only the
+reads the file by its name, where it stands, and the service that owns the folder is only the
 one hand allowed to write into it on a call's word.
 
 ## What stands where
@@ -17,7 +17,7 @@ one hand allowed to write into it on a call's word.
   name the store does not take are not secrets and are never listed, so the other files a deployment
   keeps in the same folder — its settings, its tokens, the folders its own work makes — stand beside the
   store's secrets untouched: the service neither writes them nor judges them nor moves them, and lists
-  those of them that are plain files by the same rules it lists any secret, as the store always did.
+  those of them that are plain files by the same rules it lists any secret.
 - **A space's folder** is made, of mode `700`, at the first write into it, and is never made by a read.
   A folder that stands keeps the mode it has.
 

@@ -1,5 +1,5 @@
-//! What the tests share: the root, the walk over the files the repository checks read, and a store standing
-//! on loopback behind a token of the test's own, on a folder of its own that no real deployment keeps.
+//! What the tests share: the root, the manifests' reading, and a store standing on loopback behind a token of the
+//! test's own, on a folder of its own that no real deployment keeps.
 
 pub mod account;
 
@@ -23,41 +23,6 @@ pub fn manifest(path: &Path) -> toml::Table {
   let text =
     fs::read_to_string(path).unwrap_or_else(|error| panic!("{} is unreadable: {error}", shown(path)));
   text.parse().unwrap_or_else(|error| panic!("{} does not read: {error}", shown(path)))
-}
-
-/// Directories no check reads: build output and git's own.
-const SKIPPED: [&str; 2] = ["target", ".git"];
-
-pub fn is_skipped(name: &str) -> bool {
-  SKIPPED.contains(&name)
-}
-
-/// Every file under `dir`, at any depth, skipping build output and git's directory. A directory that does
-/// not exist holds no files.
-pub fn files_under(dir: &Path) -> Vec<PathBuf> {
-  let mut files = Vec::new();
-
-  if dir.is_dir() {
-    collect(dir, &mut files);
-  }
-
-  files.sort();
-  files
-}
-
-fn collect(dir: &Path, files: &mut Vec<PathBuf>) {
-  for entry in fs::read_dir(dir).expect("a directory is readable") {
-    let entry = entry.expect("an entry is readable");
-    let kind = entry.file_type().expect("an entry's type is readable");
-
-    if kind.is_dir() {
-      if !is_skipped(&entry.file_name().to_string_lossy()) {
-        collect(&entry.path(), files);
-      }
-    } else if kind.is_file() {
-      files.push(entry.path());
-    }
-  }
 }
 
 /// A path as it reads relative to the root, for a failure's message.

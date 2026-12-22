@@ -36,7 +36,7 @@ chrono = { version = "0.4.45", default-features = false, features = ["std", "clo
 futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
 # The terminal a value is asked of with nothing echoed.
 libc = "0.2.191"
-# The client's calls, and the service's refusal of a body it cannot read.
+# The client's calls.
 reqwest = { version = "0.13.5", features = ["json", "query", "stream"] }
 # The JSON Schemas of the bodies and the OpenAPI document.
 schemars = "1.2.3"

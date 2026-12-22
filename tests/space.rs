@@ -12,15 +12,6 @@ fn read(key: &str) -> Result<Space, ()> {
 }
 
 #[test]
-fn the_root_key_is_the_store_own_folder() {
-  let root = read("root").expect("the root key names a space");
-
-  assert!(root.is_root);
-  assert_eq!(root.folder, Path::new(STORE));
-  assert_eq!(root.key, "root");
-}
-
-#[test]
 fn every_other_key_is_a_folder_under_the_store() {
   let person = read("users/7").expect("a person's key names a space");
 

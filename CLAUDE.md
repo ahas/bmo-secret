@@ -31,8 +31,8 @@ These rules hold every change to this repository.
 - **References run one way.** A caller depends on the store, never the store on a caller.
 - **Dependencies:** crates from the registry pinned in the manifest, and among other repositories only the
   base libraries `bmo-app-transport`, whose road reaches a same-host service by its socket, and `bmo-chain`,
-  the account service's client: nothing else by path out of the repository and nothing by git. The dependency
-  check in `tests/` holds this.
+  the account service's client: nothing else by path out of the repository and nothing by git. The testbed's
+  `dependencies` check holds the base libraries.
 - **No lookup table standing in for polymorphism.** A value that differs per member belongs to that member;
   here that means a key's meaning, a file's kind and a space's holders all belong to the caller.
 - **No hand-written parser for a general format.** TOML, JSON, base64, command lines and percent-encoding are
@@ -44,8 +44,8 @@ These rules hold every change to this repository.
 ## Language
 
 - Everything in this repository is English: code, comments, strings, tests, documents, commit messages and
-  branch names. No Korean in code or tests; the Hangul check in `tests/` and the testbed's `korean` check
-  hold this. The README's translations are the only non-English files, and the ledger names what each holds.
+  branch names. No Korean in code or tests; the testbed's `korean` check holds this. The README's
+  translations are the only non-English files.
 - What the service answers is an English sentence for a person, or a status and a kebab-case code for a
   machine. Words a person reads in another language are the web console's language packs.
 - No personal data: no user names, home directories, machine names or names of any agent. Names the service
@@ -57,7 +57,8 @@ These rules hold every change to this repository.
 
 - One Cargo package at the root, its library holding the store, the routes, the client and the OpenAPI
   document and its one binary serving them and standing at a terminal; no other build tool's manifest, and
-  no directory named after its parent. The layout check in `tests/` holds these.
+  no directory named after its parent. The testbed's `layout` check holds the README's
+  folder table and the package's shape.
 - Every test lives in `tests/`, in the one harness `tests/main.rs`, never beside the code it tests.
 
 ## The stages of a change

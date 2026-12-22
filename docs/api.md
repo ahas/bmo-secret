@@ -21,7 +21,7 @@ caller hands and the store never interprets.
 The version is the set's (bmo-chat's `docs/conventions.md`, 「Versions」): a release tags the commit
 `v<version>` and makes no commit, and a build reads its version off the tag, which the testbed hands it as
 `BMO_VERSION`. The health route, the command's `--version` and the OpenAPI document's `info.version` answer
-it; the workspace's version, which the package inherits, is a placeholder that never moves. This document
+it; the version in `Cargo.toml` is a placeholder that never moves. This document
 and `docs/openapi.json` change in the same commit as the boundary they state, and no change moves a
 version.
 
@@ -84,7 +84,7 @@ stand: its list is empty and its count is none.
 
 | Route | What it does |
 | --- | --- |
-| `GET /health` | Says the service stands, its folder is open and its store is where its settings name it |
+| `GET /health` | Says the service stands and where its store is, as its settings name it |
 | `GET /spaces/{spaceKey}/secrets` | Every secret the space holds, as `docs/store.md` lists them, in the order of their names |
 | `PUT /spaces/{spaceKey}/secrets/{name}` | A value written under a name, whole, and the previous one kept |
 | `DELETE /spaces/{spaceKey}/secrets/{name}` | The secret moved aside to `<name>.previous` |
@@ -127,24 +127,26 @@ where it holds nothing yet.
 
 Refused: 400 `bad-space`, 400 `bad-name`, 400 `empty-value`, 400 `bad-value` (a value that does not decode
 as base64), 400 `not-text` (a `fields` write of a value or a standing file that is not text), 409
-`secret-exists`, 409 `not-a-file` and 409 `not-a-folder` (the name, the previous value or the space stands
-as something else), 409 `name-is-a-folder` (the name stands as a folder in the space).
+`secret-exists`, 409 `not-a-file` (the name or the previous value stands as something else), 409
+`name-is-a-folder` (the name stands as a folder in the space).
 
 ### DELETE `/spaces/{spaceKey}/secrets/{name}`
 
 204 where the secret stood and was moved aside; 404 `not-found` where no secret stands under the name,
-which is also what a space whose folder does not stand answers. Refused 400 `bad-space` and 400 `bad-name`.
+which is also what a space whose folder does not stand answers. Refused 400 `bad-space`, 400 `bad-name`, 409
+`not-a-file` and 409 `name-is-a-folder`.
 
 ### GET `/spaces/{spaceKey}`
 
 `{"key": …, "files": …}` — the key as the call handed it, and the count of files under the space's folder,
 which is none where the folder does not stand. The count is what a caller judges a removal against: a
-space holding files is a space holding something.
+space holding files is a space holding something. Refused 400 `bad-space` and 409 `not-a-folder` (the key
+stands as something else).
 
 ### DELETE `/spaces/{spaceKey}`
 
 `{"key": …, "files": …}`, the count it removed. 200 where the folder stood, and where it did not — a space
-never written holds none. Refused: 400 `bad-space`, and 403 `root-space` for the store's own folder, which
+never written holds none. Refused: 400 `bad-space`, 409 `not-a-folder`, and 403 `root-space` for the store's own folder, which
 is the deployment's own and is never removed.
 
 ## Codes
@@ -154,6 +156,7 @@ is the deployment's own and is never removed.
 | `unauthorized` | 401 | No bearer, or one that is not the token where no account service is named |
 | `forbidden` | 403 | A key of no unit, or of a unit without the relation the route asks |
 | `unchecked` | 503 | A key the account service did not answer for |
+| `bad-request` | 400 | A write's body that does not read |
 | `bad-space` | 400 | The key names no space (`docs/store.md`, 「The space keys」) |
 | `bad-name` | 400 | The name is no secret's (`docs/store.md`, 「The name of a secret」) |
 | `empty-value` | 400 | The value to write is empty |
@@ -181,7 +184,7 @@ is absent, in the environment, or, where neither names it, in the settings file 
 | `health`, `ls`, `put`, `rm` | `--address` | `SECRET_ADDRESS` | the service's address; `http://` and the settings' `listen` where absent |
 | `health`, `ls`, `put`, `rm` | `--token` | `SECRET_TOKEN` | the bearer token itself |
 | `health`, `ls`, `put`, `rm` | `--token-file` | `SECRET_TOKEN_FILE` | the file holding the token, where no token is given; the settings' `token_file` where absent |
-| `ls`, `put`, `rm` | `--space` | — | the space the command works in; the settings' `root_space` where absent |
+| `ls`, `put`, `rm` | `--space` | `SECRET_SPACE` | the space the command works in; the settings' `root_space` where absent |
 | `put`, `rm` | the name | — | the secret's name, as `docs/store.md` takes it |
 | `account-settings` | `--account-url`, `--account-token-file`, `--platform-data-root` | — | what the settings file is to name where it does not |
 
@@ -220,7 +223,7 @@ second signal, saying on standard error when the stop began and where the drain 
 ### `health`
 
 Asks `GET /health` at the address its settings, the environment or `--address` name, with the token they
-name, waiting at most five seconds. It exits 0 with one English sentence on standard output where the
+name. It exits 0 with one English sentence on standard output where the
 service answers ready, naming the folder it keeps; anything else exits 1 with a sentence on standard error
 saying what it found.
 
@@ -240,7 +243,7 @@ terminal and a name written by a caller stand under one lock, one set of rules a
   changed in the machine's own zone as `YYYY-MM-DD HH:MM`, two spaces, then the name. Never a value, never a
   key, never a count. An empty space prints nothing and exits 0.
 - **`put`** writes one value under one name, replacing what stands there and keeping it as the previous
-  value, as `bmo-secret` always did at a terminal. Where standard input is the terminal, the value is asked
+  value. Where standard input is the terminal, the value is asked
   for there, one line, read with nothing echoed and never shown again; where it is not, the whole of
   standard input is the value. Either way the value is written ended by a single newline, so the file reads
   as a line, which is how every reader that trims a value expects it. It prints one line saying what it
@@ -279,10 +282,6 @@ it does not answer at all, or where no address or no token is to be had.
   deployment waits on the binary's `health` before it watches the unit stay up.
 - **A stop waits for the drain.** systemd sends one SIGTERM and waits with no clock of its own for the
   service to end, which the service's drain deadline bounds (「The service」); it never escalates to a kill.
-
-Tests in `tests/` hold the unit and the health to the release's settings and no address of their own, the
-deployment's settings and the install's to one folder, one root key and one token file, and the unit command
-link to the release's own binary.
 
 ## What stays the caller's
 

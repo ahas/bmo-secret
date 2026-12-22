@@ -16,11 +16,11 @@ name none it stands alone.
 |---|---|
 | `src/` | The service package: the store, its routes, its client, its OpenAPI document and the binary that serves them and is the command at a terminal |
 | `examples/` | The program that prints the OpenAPI document the repository keeps |
-| `tests/` | The repository checks and the service's tests |
+| `tests/` | The service's tests |
 | `deploy/` | The service's systemd user unit, which a deployment links from the deploy tree |
 | `docs/` | The canonical statements of what the service does, and its OpenAPI document |
 
-At the root stand the package's Cargo manifest, the version, `testbed.toml`, `install.toml`,
+At the root stand the package's Cargo manifest, `testbed.toml`, `install.toml`,
 `rustfmt.toml`, `CLAUDE.md` and the MIT licence in `LICENSE`.
 
 ## Documents

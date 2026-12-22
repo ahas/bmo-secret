@@ -14,11 +14,11 @@
 |---|---|
 | `src/` | 服务包：存储、路由、客户端、OpenAPI 文档，以及提供这些服务并作为终端命令的二进制 |
 | `examples/` | 打印本仓库保存的 OpenAPI 文档的程序 |
-| `tests/` | 仓库自身的检查与服务的测试 |
+| `tests/` | 服务的测试 |
 | `deploy/` | 部署从部署树链接的 systemd 用户单元 |
 | `docs/` | 关于本服务做什么的规范文档，以及它的 OpenAPI 文档 |
 
-根目录放着包的 Cargo 清单、版本号、`testbed.toml`、`install.toml`、`rustfmt.toml`、`CLAUDE.md`，以及
+根目录放着包的 Cargo 清单、`testbed.toml`、`install.toml`、`rustfmt.toml`、`CLAUDE.md`，以及
 `LICENSE` 中的 MIT 许可证。
 
 ## 文档

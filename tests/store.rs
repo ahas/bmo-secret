@@ -159,8 +159,9 @@ fn the_keys_of_a_file_are_read_only_where_the_file_is_all_lines_of_them() {
   let held = store();
   let space = space(&held.store, ROOT);
 
-  let cases: [Case; 7] = [
+  let cases: [Case; 8] = [
     ("fields", b"API_KEY=1\nBASE=x\n", Some(&["API_KEY", "BASE"])),
+    ("a_repeat_of_a_key", b"A=1\nB=2\nA=3\n", Some(&["A", "B", "A"])),
     ("one_line", b"API_KEY=1\n", Some(&["API_KEY"])),
     ("no_final_newline", b"API_KEY=1", Some(&["API_KEY"])),
     ("a_bare_value", b"solo-token\n", None),
@@ -184,17 +185,6 @@ fn the_keys_of_a_file_are_read_only_where_the_file_is_all_lines_of_them() {
       "the file of {name}"
     );
   }
-}
-
-#[test]
-fn a_repeat_of_a_key_stands_in_the_list_as_it_stands_in_the_file() {
-  let held = store();
-  let space = space(&held.store, ROOT);
-  held.store.put(&space, "fields", b"A=1\nB=2\nA=3\n", false).expect("the write goes");
-
-  let listed = held.store.list(&space).expect("the space lists");
-
-  assert_eq!(listed[0].keys.as_deref().expect("the keys are read"), ["A", "B", "A"]);
 }
 
 #[test]

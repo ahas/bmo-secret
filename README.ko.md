@@ -15,11 +15,11 @@ HTTP로 다시 읽어 주지 않습니다. 라우트는 이름, 크기, 마지�
 |---|---|
 | `src/` | 서비스 패키지: 저장소, 라우트, 클라이언트, OpenAPI 문서, 그리고 이를 서빙하고 터미널 명령이 되는 바이너리 |
 | `examples/` | 이 저장소가 보관하는 OpenAPI 문서를 찍어 내는 프로그램 |
-| `tests/` | 저장소 자체의 검사와 서비스의 테스트 |
+| `tests/` | 서비스의 테스트 |
 | `deploy/` | 배포가 배포 트리에서 링크하는 systemd 사용자 유닛 |
 | `docs/` | 이 서비스가 무엇을 하는지의 기준 문서와 그 OpenAPI 문서 |
 
-루트에는 패키지의 Cargo 매니페스트, 버전, `testbed.toml`, `install.toml`, `rustfmt.toml`, `CLAUDE.md`와
+루트에는 패키지의 Cargo 매니페스트, `testbed.toml`, `install.toml`, `rustfmt.toml`, `CLAUDE.md`와
 `LICENSE`의 MIT 라이선스가 있습니다.
 
 ## 문서
