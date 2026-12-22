@@ -73,6 +73,21 @@ pub fn expanded(path: &Path) -> Result<PathBuf, String> {
   Ok(PathBuf::from(home).join(rest))
 }
 
+/// The token a file holds, its path read as `expanded` reads it and its surrounding space trimmed; refused
+/// where it does not read or holds none. The sentence names the file and never what stands in it.
+pub fn token_in(file: &Path) -> Result<String, String> {
+  let file = expanded(file)?;
+  let token = std::fs::read_to_string(&file)
+    .map_err(|error| format!("The token file {} does not read: {error}.", file.display()))?;
+  let token = token.trim();
+
+  if token.is_empty() {
+    return Err(format!("The token file {} holds no token.", file.display()));
+  }
+
+  Ok(token.to_owned())
+}
+
 /// `settings.toml` in the folder above the one holding the running binary, its path read with every link
 /// resolved.
 fn beside_the_release() -> Option<PathBuf> {

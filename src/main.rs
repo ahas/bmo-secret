@@ -19,7 +19,7 @@ use secret_store::admission::Account;
 use secret_store::client::{Client, Failure};
 use secret_store::routes::Service;
 use secret_store::service::{self, Ended};
-use secret_store::settings::{DEFAULT_ROOT_SPACE, SettingsFile, expanded};
+use secret_store::settings::{DEFAULT_ROOT_SPACE, SettingsFile, expanded, token_in};
 use secret_store::store::Store;
 use secret_store::terminal;
 use secret_store::wire::{SecretAsk, SecretEncoding};
@@ -41,6 +41,13 @@ struct Settings {
   /// after the subcommand.
   #[arg(long = "settings", env = "SECRET_SETTINGS", global = true)]
   file: Option<PathBuf>,
+  #[command(flatten)]
+  serving: Serving,
+}
+
+// The arguments of the service itself; a command takes the root key among them too.
+#[derive(Args)]
+struct Serving {
   /// The IP address and port to listen on, on loopback; the settings' `listen` where absent.
   #[arg(long, env = "SECRET_LISTEN")]
   listen: Option<SocketAddr>,
@@ -118,47 +125,7 @@ enum Command {
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> ExitCode {
-  let Settings {
-    command,
-    file: named,
-    listen,
-    dir,
-    root_space,
-    token_file,
-  } = Settings::parse();
-  let read = SettingsFile::find(named.as_deref());
-
-  // The settings file is read once, by every command alike: where it is named and does not read, nothing
-  // else is asked.
-  let done = match read {
-    Err(sentence) => Err(sentence),
-    Ok(file) => match command {
-      None => match service(listen, dir, root_space, token_file, file) {
-        Err(sentence) => Err(sentence),
-        Ok((listen, folder, root, token_file, account)) => {
-          serve(listen, folder, root, &token_file, account).await
-        }
-      },
-      Some(Command::AccountSettings {
-        account_url,
-        account_token_file,
-        platform_data_root,
-      }) => name_account(
-        named.as_deref(),
-        &Given {
-          account_url: &account_url,
-          account_token_file: &account_token_file,
-          platform_data_root: &platform_data_root,
-        },
-      ),
-      Some(Command::Health(reach)) => health(reach, root_space, file).await,
-      Some(Command::Ls(at)) => list(at, root_space, file).await,
-      Some(Command::Put { at, name }) => put(at, root_space, file, &name).await,
-      Some(Command::Rm { at, name }) => remove(at, root_space, file, &name).await,
-    },
-  };
-
-  match done {
+  match run(Settings::parse()).await {
     Ok(()) => ExitCode::SUCCESS,
     Err(sentence) => {
       eprintln!("{sentence}");
@@ -167,18 +134,36 @@ async fn main() -> ExitCode {
   }
 }
 
-/// The token a file holds, its surrounding space trimmed; refused where it does not read or holds none. The
-/// sentence names the file and never what stands in it.
-fn token_in(file: &Path) -> Result<String, String> {
-  let token = std::fs::read_to_string(file)
-    .map_err(|error| format!("The token file {} does not read: {error}.", file.display()))?;
-  let token = token.trim();
+/// The service, or the command that stands in for it.
+async fn run(settings: Settings) -> Result<(), String> {
+  let Settings {
+    command,
+    file: named,
+    serving,
+  } = settings;
+  // The settings file is read once, by every command alike: where it is named and does not read, nothing
+  // else is asked.
+  let file = SettingsFile::find(named.as_deref())?;
 
-  if token.is_empty() {
-    return Err(format!("The token file {} holds no token.", file.display()));
+  match command {
+    None => serve(serving, file).await,
+    Some(Command::AccountSettings {
+      account_url,
+      account_token_file,
+      platform_data_root,
+    }) => name_account(
+      named.as_deref(),
+      &Given {
+        account_url: &account_url,
+        account_token_file: &account_token_file,
+        platform_data_root: &platform_data_root,
+      },
+    ),
+    Some(Command::Health(reach)) => health(reach, serving.root_space, file).await,
+    Some(Command::Ls(at)) => list(at, serving.root_space, file).await,
+    Some(Command::Put { at, name }) => put(at, serving.root_space, file, &name).await,
+    Some(Command::Rm { at, name }) => remove(at, serving.root_space, file, &name).await,
   }
-
-  Ok(token.to_owned())
 }
 
 /// Fills the named settings file with the account service it lacks, and prints each thing done or left.
@@ -190,28 +175,6 @@ fn name_account(file: Option<&Path>, given: &Given<'_>) -> Result<(), String> {
   }
 
   Ok(())
-}
-
-/// The service's four settings, each from the command line or the environment where it names it, else from
-/// the settings file, and the account service that file names.
-fn service(
-  listen: Option<SocketAddr>,
-  dir: Option<PathBuf>,
-  root_space: Option<String>,
-  token_file: Option<PathBuf>,
-  file: SettingsFile,
-) -> Result<(SocketAddr, PathBuf, String, PathBuf, Option<Account>), String> {
-  let account = Account::of(&file)?;
-  let missing = |what: &str, argument: &str, key: &str| {
-    format!("No {what} is given: name it with --{argument}, or as `{key}` in the settings file.")
-  };
-  let root = root_key(root_space, &file);
-  let listen = listen.or(file.listen).ok_or_else(|| missing("listen address", "listen", "listen"))?;
-  let dir = dir.or(file.dir).ok_or_else(|| missing("store folder", "dir", "dir"))?;
-  let token_file = token_file
-    .or(file.token_file)
-    .ok_or_else(|| missing("token file", "token-file", "token_file"))?;
-  Ok((listen, expanded(&dir)?, root, token_file, account))
 }
 
 /// The client a command reaches the service with, and the space it works in where the command names none.
@@ -267,20 +230,32 @@ struct Reached {
   space: String,
 }
 
-/// Opens the folder, binds the port and serves until SIGTERM or SIGINT, then drains within the deadline.
-async fn serve(
-  listen: SocketAddr,
-  folder: PathBuf,
-  root_space: String,
-  token_file: &Path,
-  account: Option<Account>,
-) -> Result<(), String> {
+/// Takes each of the service's settings from the command line or the environment where it names it, else from
+/// the settings file; then opens the folder, binds the port and serves until SIGTERM or SIGINT, and drains
+/// within the deadline.
+async fn serve(serving: Serving, file: SettingsFile) -> Result<(), String> {
+  let account = Account::of(&file)?;
+  let missing = |what: &str, argument: &str, key: &str| {
+    format!("No {what} is given: name it with --{argument}, or as `{key}` in the settings file.")
+  };
+  let root_space = root_key(serving.root_space, &file);
+  let listen = serving
+    .listen
+    .or(file.listen)
+    .ok_or_else(|| missing("listen address", "listen", "listen"))?;
+  let dir = serving.dir.or(file.dir).ok_or_else(|| missing("store folder", "dir", "dir"))?;
+  let token_file = serving
+    .token_file
+    .or(file.token_file)
+    .ok_or_else(|| missing("token file", "token-file", "token_file"))?;
+  let folder = expanded(&dir)?;
+
   if !listen.ip().is_loopback() {
     return Err(format!("The listen address {listen} is not on loopback."));
   }
 
   let signals = signals()?;
-  let token = token_in(token_file)?;
+  let token = token_in(&token_file)?;
   let store = Store::open(&folder).map_err(|why| format!("{why}."))?;
   let listener = TcpListener::bind(listen)
     .await
@@ -359,14 +334,14 @@ async fn put(at: At, root_space: Option<String>, file: SettingsFile, name: &str)
   let reached = reach(at, space, root_space, file)?;
   let asked = terminal::line(&format!("value for {name} (hidden, Enter to finish): "))
     .map_err(|error| format!("The value could not be read: {error}."))?;
-  let value = ended(asked.trim_end_matches(['\n', '\r']));
+  let line = asked.trim_end_matches(['\n', '\r']);
 
-  if value.is_empty() {
+  if line.is_empty() {
     return Err("The value is empty: nothing was written.".to_owned());
   }
 
   let ask = SecretAsk {
-    value,
+    value: format!("{line}\n"),
     replace: true,
     encoding: SecretEncoding::Text,
     fields: false,
@@ -407,11 +382,6 @@ async fn remove(at: At, root_space: Option<String>, file: SettingsFile, name: &s
     }
     Err(failure) => Err(said(&failure)),
   }
-}
-
-/// A value ended by one newline, which is how every reader that trims a value expects the file to read.
-fn ended(value: &str) -> String {
-  format!("{value}\n")
 }
 
 /// The moment a secret last changed, in the machine's own zone, as `ls` prints it.

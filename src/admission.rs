@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use bmo_chain::{Chain, Designed, identity_key, read_designed};
 
-use crate::settings::{SettingsFile, expanded};
+use crate::settings::{SettingsFile, expanded, token_in};
 
 /// The namespace of the store's objects and of its key.
 pub const NAMESPACE: &str = "secret";
@@ -53,16 +53,9 @@ impl Account {
     let missing = |key: &str| format!("The settings name `account_url` and no `{key}`.");
     let file = settings.account_token_file.as_deref().ok_or_else(|| missing("account_token_file"))?;
     let root = settings.platform_data_root.as_deref().ok_or_else(|| missing("platform_data_root"))?;
-    let file = expanded(file)?;
-    let token = std::fs::read_to_string(&file)
-      .map_err(|error| format!("The account service's token {} does not read: {error}.", file.display()))?;
-    let token = token.trim();
+    let token = token_in(file)?;
 
-    if token.is_empty() {
-      return Err(format!("The account service's token {} holds no token.", file.display()));
-    }
-
-    Ok(Some(Self::new(address, token, expanded(root)?)))
+    Ok(Some(Self::new(address, &token, expanded(root)?)))
   }
 
   /// Whether the unit behind `key` holds `relation` on `object`; an error where the account service does not

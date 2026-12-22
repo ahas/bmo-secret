@@ -4,6 +4,7 @@
 mod support;
 
 mod admission;
+mod commands;
 mod deploy;
 mod openapi;
 mod routes;

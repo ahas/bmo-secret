@@ -161,6 +161,10 @@ async fn a_store_standing_alone_takes_no_key() {
   let standing = standing().await;
 
   assert_eq!(refusals(&client(&standing.base, HELD)).await, every_route(401, "unauthorized"));
+
+  let bare = reqwest::get(format!("{}/health", standing.base)).await.expect("the call goes out");
+  assert_eq!(bare.status(), 401);
+  assert!(bare.text().await.expect("the refusal reads").contains("unauthorized"));
 }
 
 #[tokio::test]

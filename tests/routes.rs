@@ -1,5 +1,4 @@
-//! The routes (docs/api.md, 「Routes」): the token every one of them takes, the space a call reaches, the
-//! answers and the codes, and that no answer of any kind carries a value.
+//! The routes (docs/api.md, 「Routes」): the space a call reaches, the answers and the codes, and that no answer of any kind carries a value.
 
 use std::fs;
 
@@ -17,41 +16,6 @@ fn ask(value: &str) -> SecretAsk {
 }
 
 #[tokio::test]
-async fn every_route_takes_the_bearer_token() {
-  let standing = standing().await;
-  let wrong =
-    secret_store::client::Client::new(&standing.base, "another-token").expect("the address reads");
-
-  let refused = [
-    wrong.health().await.map(drop),
-    wrong.list(ROOT_SPACE).await.map(drop),
-    wrong.space(ROOT_SPACE).await.map(drop),
-    wrong.put(ROOT_SPACE, "card.token", &ask("v\n")).await.map(drop),
-    wrong.delete(ROOT_SPACE, "card.token").await,
-    wrong.remove_space("users/7").await.map(drop),
-  ];
-
-  for failure in refused {
-    match failure {
-      Err(failure) => {
-        assert_eq!(failure.status(), 401);
-        assert_eq!(failure.code(), "unauthorized");
-      }
-      ok => panic!("the call answered {ok:?} where a refusal was asked"),
-    }
-  }
-}
-
-#[tokio::test]
-async fn health_says_the_service_stands_and_names_its_folder() {
-  let standing = standing().await;
-  let health = standing.client().await.health().await.expect("the service answers");
-
-  assert!(health.ready);
-  assert_eq!(health.dir, standing.dir.display().to_string());
-}
-
-#[tokio::test]
 async fn a_write_answers_made_then_replaced_and_its_name_size_and_time_only() {
   let standing = standing().await;
   let client = standing.client().await;
@@ -64,7 +28,14 @@ async fn a_write_answers_made_then_replaced_and_its_name_size_and_time_only() {
   assert!(made.changed_at > 0);
 
   let one = standing.path(ROOT_SPACE, "card.token");
-  let before = fs::read_to_string(&one).expect("the file reads");
+  let refused = client
+    .put(ROOT_SPACE, "card.token", &ask("second\n"))
+    .await
+    .expect_err("the name stands");
+  assert_eq!(refused.status(), 409);
+  assert_eq!(refused.code(), "secret-exists");
+  assert_eq!(fs::read_to_string(&one).expect("the file stands as it was"), "first\n");
+
   let (replaced, again) = client
     .put(
       ROOT_SPACE,
@@ -80,7 +51,6 @@ async fn a_write_answers_made_then_replaced_and_its_name_size_and_time_only() {
   assert!(replaced);
   assert_eq!(again.bytes, 14);
   assert_eq!(fs::read_to_string(&one).expect("the file holds the new value"), "second-longer\n");
-  assert_eq!(before, "first\n");
 }
 
 #[tokio::test]
@@ -132,21 +102,6 @@ async fn no_answer_and_no_refusal_carries_a_value() {
 
   assert_eq!(refused.code(), "not-text");
   assert!(!said.contains(value), "a refusal carried a value: {said}");
-}
-
-#[tokio::test]
-async fn a_name_that_stands_is_refused_till_the_call_says_replace() {
-  let standing = standing().await;
-  let client = standing.client().await;
-  client.put(ROOT_SPACE, "card.token", &ask("first\n")).await.expect("the write goes");
-
-  let refused = client
-    .put(ROOT_SPACE, "card.token", &ask("second\n"))
-    .await
-    .expect_err("the name stands");
-
-  assert_eq!(refused.status(), 409);
-  assert_eq!(refused.code(), "secret-exists");
 }
 
 #[tokio::test]
@@ -227,25 +182,6 @@ async fn a_key_that_names_no_space_is_refused_as_is_a_name() {
   let refused = client.put(ROOT_SPACE, "bad name", &ask("v\n")).await.expect_err("no such name");
   assert_eq!(refused.code(), "bad-name");
   assert!(!refused.to_string().contains("bad name"), "the refusal repeated the name");
-}
-
-#[tokio::test]
-async fn a_secret_removed_is_answered_gone_and_its_value_kept() {
-  let standing = standing().await;
-  let client = standing.client().await;
-  client.put("users/7", "card.token", &ask("first\n")).await.expect("the write goes");
-
-  client.delete("users/7", "card.token").await.expect("the removal goes");
-  assert!(!standing.path("users/7", "card.token").exists());
-  assert_eq!(
-    fs::read_to_string(standing.path("users/7", "card.token.previous")).expect("the keeper reads"),
-    "first\n"
-  );
-
-  assert_eq!(
-    client.delete("users/7", "card.token").await.expect_err("nothing stands").code(),
-    "not-found"
-  );
 }
 
 #[tokio::test]

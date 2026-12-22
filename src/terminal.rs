@@ -2,19 +2,13 @@
 //! one, and a line read there is read with nothing echoed, so the value never stands on the screen, in a
 //! shell's history or in what the command prints afterwards.
 
-use std::io::{self, BufRead, Read, Write};
+use std::io::{self, BufRead, IsTerminal, Read, Write};
 
-/// Whether standard input is the terminal, which is what makes a hidden ask the way to read a value.
-fn stdin_is_terminal() -> bool {
-  // SAFETY: `STDIN_FILENO` is this process's own, and `isatty` only reads its terminal settings.
-  unsafe { libc::isatty(libc::STDIN_FILENO) == 1 }
-}
-
-/// The line standard input holds, asked of the terminal with nothing echoed where standard input is the
-/// terminal, and taken as it came where it is not. The prompt is written to standard error, where a script
+/// What standard input holds, as it came: one line asked of the terminal with nothing echoed where standard
+/// input is the terminal, and the whole of it where it is not. The prompt is written to standard error, where a script
 /// piping a value will not mistake it for the value.
 pub fn line(prompt: &str) -> io::Result<String> {
-  if !stdin_is_terminal() {
+  if !io::stdin().is_terminal() {
     let mut value = String::new();
     io::stdin().lock().read_to_string(&mut value)?;
 
@@ -34,17 +28,13 @@ pub fn line(prompt: &str) -> io::Result<String> {
   io::stderr().write_all(b"\n")?;
   io::stderr().flush()?;
 
-  while value.ends_with('\n') || value.ends_with('\r') {
-    value.pop();
-  }
-
   Ok(value)
 }
 
 /// The terminal with its echo taken away, put back however this is left.
 struct Echo {
-  /// The settings to put back, where they were read.
-  held: Option<libc::termios>,
+  /// The settings to put back.
+  held: libc::termios,
 }
 
 impl Echo {
@@ -64,16 +54,14 @@ impl Echo {
         return Err(io::Error::last_os_error());
       }
 
-      Ok(Self { held: Some(held) })
+      Ok(Self { held })
     }
   }
 }
 
 impl Drop for Echo {
   fn drop(&mut self) {
-    if let Some(held) = self.held.as_ref() {
-      // SAFETY: the settings are this process's own terminal's, read a moment ago.
-      unsafe { libc::tcsetattr(libc::STDIN_FILENO, libc::TCSANOW, held) };
-    }
+    // SAFETY: the settings are this process's own terminal's, read a moment ago.
+    unsafe { libc::tcsetattr(libc::STDIN_FILENO, libc::TCSANOW, &self.held) };
   }
 }
