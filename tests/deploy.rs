@@ -7,7 +7,6 @@ use std::path::Path;
 use std::process::Command;
 
 use secret_store::settings::SettingsFile;
-use toml::Value;
 
 use crate::support::{ROOT, manifest};
 
