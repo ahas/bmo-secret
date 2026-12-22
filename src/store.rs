@@ -109,9 +109,10 @@ impl Store {
       Ok(what) if what.is_dir() => {
         files_under(&space.folder).map_err(|why| Refusal::failed("the space's folder cannot be read", &why))
       }
-      Ok(_) => Err(
-        Refusal::conflict("not-a-folder", "the key stands in the store's folder as something other than a folder"),
-      ),
+      Ok(_) => Err(Refusal::conflict(
+        "not-a-folder",
+        "the key stands in the store's folder as something other than a folder",
+      )),
       Err(why) if why.kind() == ErrorKind::NotFound => Ok(0),
       Err(why) => Err(Refusal::failed("the space's folder cannot be read", &why)),
     }
@@ -178,9 +179,10 @@ impl Store {
     stands_as_file(&previous)?;
 
     if standing && !replace {
-      return Err(
-        Refusal::conflict("secret-exists", "a secret stands under the name, and replacing it was not asked"),
-      );
+      return Err(Refusal::conflict(
+        "secret-exists",
+        "a secret stands under the name, and replacing it was not asked",
+      ));
     }
 
     DirBuilder::new()
@@ -225,7 +227,12 @@ impl Store {
   /// The `field=value` lines of `given` laid over the lines the secret under `name` holds, read and written
   /// under one lock: each given line replaces the line of its field, every other line stands, and a field the
   /// secret did not hold is added after them; a name that holds nothing yet takes the lines given.
-  pub fn put_fields(&self, space: &Space, name: &str, given: &[u8]) -> Result<(SecretKept, Written), Refusal> {
+  pub fn put_fields(
+    &self,
+    space: &Space,
+    name: &str,
+    given: &[u8],
+  ) -> Result<(SecretKept, Written), Refusal> {
     named(name)?;
 
     let text = |bytes: Vec<u8>| {
@@ -271,12 +278,14 @@ impl Store {
 fn stands_as_file(path: &Path) -> Result<bool, Refusal> {
   match fs::symlink_metadata(path) {
     Ok(what) if what.file_type().is_file() => Ok(true),
-    Ok(what) if what.is_dir() => Err(
-      Refusal::conflict("name-is-a-folder", "the name stands in the space as a folder, and a folder is no secret's name"),
-    ),
-    Ok(_) => Err(
-      Refusal::conflict("not-a-file", "the name stands in the space as something other than a file, a folder or a link"),
-    ),
+    Ok(what) if what.is_dir() => Err(Refusal::conflict(
+      "name-is-a-folder",
+      "the name stands in the space as a folder, and a folder is no secret's name",
+    )),
+    Ok(_) => Err(Refusal::conflict(
+      "not-a-file",
+      "the name stands in the space as something other than a file, a folder or a link",
+    )),
     Err(why) if why.kind() == ErrorKind::NotFound => Ok(false),
     Err(why) => Err(Refusal::failed("the space's folder cannot be read", &why)),
   }

@@ -198,8 +198,10 @@ fn lines_are_laid_over_the_standing_ones_and_a_new_field_is_added_after_them() {
     .put(&space, "login", b"USERNAME=a\nPASSWORD=old\nHOST=h\n", false)
     .expect("the write goes");
 
-  let (_, written) =
-    held.store.put_fields(&space, "login", b"PASSWORD=new\nEXTRA=e\n").expect("the lines lay over");
+  let (_, written) = held
+    .store
+    .put_fields(&space, "login", b"PASSWORD=new\nEXTRA=e\n")
+    .expect("the lines lay over");
 
   assert_eq!(written, Written::Replaced);
   assert_eq!(
