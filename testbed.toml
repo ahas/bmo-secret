@@ -6,7 +6,7 @@ name = "bmo-secret"
 languages = ["cargo"]
 
 [check]
-quick = ["layout", "dependencies", "korean", "cargo-profile", "shared-versions", "personal-data"]
+quick = ["layout", "dependencies", "korean", "cargo-profile", "shared-versions", "personal-data", "plugged"]
 # No code file holds a letter of another script: the README's translations and the documents are the
 # only non-English files, and the check reads code alone.
 korean_ledger = "korean-ledger.json"
