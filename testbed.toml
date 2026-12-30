@@ -11,9 +11,10 @@ quick = ["layout", "dependencies", "korean", "cargo-profile", "shared-versions",
 # only non-English files, and the check reads code alone.
 korean_ledger = "korean-ledger.json"
 # The store calls the account service its settings name and no other: the base's transport crate, whose road
-# a call to a service standing on this machine travels by socket, and its client of the account service are
-# the only things here that reach out of the repository. It serves no screen.
-base_libraries = ["bmo-app-transport", "bmo-chain"]
+# a call to a service standing on this machine travels by socket, its client of the account service and, for
+# the tests alone, its testing crate are the only things here that reach out of the repository. It serves no
+# screen.
+base_libraries = ["bmo-app-testing", "bmo-app-transport", "bmo-chain"]
 
 [check.shared_versions]
 repository = "bmo-chat"

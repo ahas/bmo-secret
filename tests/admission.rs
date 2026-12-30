@@ -6,6 +6,7 @@ use std::path::Path;
 use std::process::Stdio;
 use std::time::Duration;
 
+use bmo_app_testing::HeldPort;
 use secret_store::admission::{Account, designed};
 use secret_store::client::{Client, Failure};
 use secret_store::settings::SettingsFile;
@@ -233,9 +234,7 @@ fn settings_name_an_account_service_whole_or_not_at_all() {
 async fn the_service_declares_as_it_starts_and_lets_the_designed_key_in() {
   let unit = designed_unit();
   let stand_in = StandIn::knowing(&[], &[(HELD, &unit)]).await;
-  let free = std::net::TcpListener::bind("127.0.0.1:0")
-    .and_then(|listener| listener.local_addr())
-    .expect("a loopback port is free");
+  let free = HeldPort::take().address();
   let root = data_root();
   let shown = root.path().display();
   let settings = root.path().join("settings.toml");

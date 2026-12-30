@@ -13,8 +13,8 @@ These rules hold every change to this repository.
 
 - **It runs on its own.** Building, running and testing the store needs no context from another repository:
   no document, policy file or setting of another service, and no checkout beside it but the base libraries:
-  the transport crate, whose road a call to a service standing on this machine travels, and the account
-  service's client.
+  the transport crate, whose road a call to a service standing on this machine travels, the account
+  service's client and, for the tests alone, the testing crate.
 - **It calls only the account service its settings name.** It declares its relations there and asks it whose
   a key is; with none named, no route, hook or background work reaches another unit and the token alone lets
   a call in. What it keeps, it keeps in its own folder.
@@ -30,9 +30,9 @@ These rules hold every change to this repository.
   and offers others only what `docs/api.md` states.
 - **References run one way.** A caller depends on the store, never the store on a caller.
 - **Dependencies:** crates from the registry pinned in the manifest, and among other repositories only the
-  base libraries `bmo-app-transport`, whose road reaches a same-host service by its socket, and `bmo-chain`,
-  the account service's client: nothing else by path out of the repository and nothing by git. The testbed's
-  `dependencies` check holds the base libraries.
+  base libraries `bmo-app-transport`, whose road reaches a same-host service by its socket, `bmo-chain`,
+  the account service's client, and, for the tests alone, `bmo-app-testing`: nothing else by path out of the
+  repository and nothing by git. The testbed's `dependencies` check holds the base libraries.
 - **No lookup table standing in for polymorphism.** A value that differs per member belongs to that member;
   here that means a key's meaning, a file's kind and a space's holders all belong to the caller.
 - **No hand-written parser for a general format.** TOML, JSON, base64, command lines and percent-encoding are
